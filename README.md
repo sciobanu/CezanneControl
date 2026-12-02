@@ -4,7 +4,7 @@ A wall-mounted touch panel for Tuya-connected electric heaters, built on the
 Waveshare ESP32-S3-Touch-LCD-4B (480×480 IPS, capacitive touch).
 
 ## Features
-- Pixel-accurate port of a Claude design canvas: Main, Settings and No Wi-Fi screens,
+- Pixel-accurate: Main, Settings and No Wi-Fi screens,
   English / French, anti-aliased shapes and Ubuntu font glyphs rendered from a generated atlas
 - Real heater control through the Tuya Cloud OpenAPI: on/off, Comfort / Eco / Anti-freeze
   presets (the heater remembers a temperature for each mode), dial and ± target in 0.5 °C steps
