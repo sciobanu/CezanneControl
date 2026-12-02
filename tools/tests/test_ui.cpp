@@ -163,10 +163,23 @@ TEST(ui_settings_connecting) {  // review #1: "not set up" only when not configu
   CHECK_EQ_STR(ui::connText(CS_STARTING), "Tuya · connecting…");
   CHECK_EQ_STR(ui::connText(CS_ERROR), "Tuya · error");
 }
+TEST(ui_dial_shows_off) {  // dial centre: OFF instead of the target when the heater is off
+  char b[16];
+  reset(true, HMode::Comfort, 21);
+  CHECK_EQ_STR(ui::dialText(ui::rooms[0], b, sizeof b), "21.0°");
+  CHECK_EQ_STR(ui::dialState(ui::rooms[0]), "COMFORT");
+  ui::rooms[0].on = false;
+  CHECK_EQ_STR(ui::dialText(ui::rooms[0], b, sizeof b), "OFF");
+  CHECK_EQ_STR(ui::dialState(ui::rooms[0]), "");
+  ui::fr = true; CHECK_EQ_STR(ui::dialText(ui::rooms[0], b, sizeof b), "ARRÊT"); ui::fr = false;
+  ui::rooms[0].online = false;  // unreachable: keep the last target, state line says OFFLINE
+  CHECK_EQ_STR(ui::dialText(ui::rooms[0], b, sizeof b), "21.0°");
+  CHECK_EQ_STR(ui::dialState(ui::rooms[0]), "OFFLINE");
+}
 int main() {
   RUN(ui_preset_eco_when_off); RUN(ui_dial_clamps_eco); RUN(ui_programme_dial_inert); RUN(ui_stale_snapshot_ignored);
   RUN(ui_away_roundtrip); RUN(ui_away_from_off); RUN(ui_away_cancelled_by_external_change); RUN(ui_manual_change_cancels_away);
   RUN(ui_offline_ignores_touch); RUN(ui_power_and_all_off); RUN(ui_listmax_single_room); RUN(ui_state_text);
-  RUN(ui_away_restores_programme); RUN(ui_preset_then_plus_inert); RUN(ui_hold_while_dragging_dial); RUN(ui_settings_connecting);
+  RUN(ui_away_restores_programme); RUN(ui_preset_then_plus_inert); RUN(ui_hold_while_dragging_dial); RUN(ui_settings_connecting); RUN(ui_dial_shows_off);
   return REPORT("test_ui");
 }

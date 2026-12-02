@@ -12,7 +12,7 @@ FONTS = [  # name, file, px, charset
     ('R11', 'Ubuntu-R.ttf', 11, FULL), ('R13', 'Ubuntu-R.ttf', 13, FULL), ('R14', 'Ubuntu-R.ttf', 14, FULL),
     ('R15', 'Ubuntu-R.ttf', 15, FULL), ('R16', 'Ubuntu-R.ttf', 16, FULL), ('R17', 'Ubuntu-R.ttf', 17, FULL), ('R26', 'Ubuntu-R.ttf', 26, '+−'),
     ('M14', 'Ubuntu-M.ttf', 14, FULL), ('M15', 'Ubuntu-M.ttf', 15, FULL), ('M20', 'Ubuntu-M.ttf', 20, FULL),
-    ('M24', 'Ubuntu-M.ttf', 24, FULL), ('M50', 'Ubuntu-M.ttf', 50, DIGITS),
+    ('M24', 'Ubuntu-M.ttf', 24, FULL), ('M50', 'Ubuntu-M.ttf', 50, DIGITS + 'OFARÊT'),
     ('B16', 'Ubuntu-B.ttf', 16, FULL), ('B22', 'Ubuntu-B.ttf', 22, DIGITS),
 ]
 

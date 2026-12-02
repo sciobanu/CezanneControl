@@ -234,6 +234,14 @@ const char *stateOf(const Room &r) {
     default: return L().on;
   }
 }
+// Dial centre: OFF instead of the target while the heater is reachable and off (state line then blank).
+inline bool dialOff(const Room &r) { return live(r) && !r.on; }
+const char *dialText(const Room &r, char *b, size_t n) {
+  if (dialOff(r)) snprintf(b, n, "%s", L().off);
+  else { char t[16]; deg(t, r.target); snprintf(b, n, "%s", t); }
+  return b;
+}
+const char *dialState(const Room &r) { return dialOff(r) ? "" : stateOf(r); }
 
 // ---------------- actions (optimistic: the panel shows the change at once) ----------------
 void issue(Cmd c) { c.id = ++cmdIssued; if (onCommand) onCommand(c); }
@@ -394,10 +402,10 @@ void drawMain() {
   circle(kx, ky, (9 - 1) * DIAL_K, true, col);
   // centre overlay: column centred on dial top + 123
   float top = DIAL_Y + 123 - (50 + 2 + 4 + lineH(14) + (r.sensor ? 2 + 6 + lineH(17) : 0)) / 2;
-  deg(b, r.target);
+  dialText(r, b, sizeof b);
   text(F_M50, SEC_CX - textW(F_M50, b) / 2, top + (1.0f - 1.121f) / 2 * 50 + 0.932f * 50, b, live(r) && r.on && r.targetKnown ? C_WHITE : C_LABEL);
   float t2 = top + 50 + 2 + 4;
-  const char *st = stateOf(r);
+  const char *st = dialState(r);
   text(F_R14, SEC_CX - textW(F_R14, st, 1.4f) / 2, topBase(t2, 14), st, C_LABEL, 1.4f);
   if (r.sensor) {  // "Now" only when a room temperature source is configured
     float t3 = t2 + lineH(14) + 2 + 6;
