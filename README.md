@@ -3,6 +3,8 @@
 A wall-mounted touch panel for Tuya-connected electric heaters, built on the
 Waveshare ESP32-S3-Touch-LCD-4B (480×480 IPS, capacitive touch).
 
+<img src="docs/panel.jpg" alt="Cezanne Control on the wall: Living room heater in Anti-freeze at 7.0°" width="400">
+
 ## Features
 - Pixel-accurate: Main, Settings and No Wi-Fi screens,
   English / French, anti-aliased shapes and Ubuntu font glyphs rendered from a generated atlas
