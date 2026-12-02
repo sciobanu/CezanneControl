@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cezanne Control</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0;background:#1c1d22}
+a{color:#fb923c}a:hover{color:#fdba74}
+button{font-family:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid #60a5fa;outline-offset:2px}
+.rooms{scrollbar-width:thin;scrollbar-color:#3a3c44 transparent}
+.rooms::-webkit-scrollbar{width:2px}
+.rooms::-webkit-scrollbar-track{background:transparent}
+.rooms::-webkit-scrollbar-thumb{background:#4a4c55;border-radius:1px}
+</style>
+</helmet>
+<div style="width: 480px; height: 480px; box-sizing: border-box; background: #1c1d22; color: #ededed; font-family: Ubuntu, sans-serif; display: flex; flex-direction: column; overflow: hidden; user-select: none">
+  <header style="height: 50px; flex: 0 0 auto; margin: 0 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 10px; align-items: center; border-bottom: 1px solid #363941">
+    <h1 style="margin: 0; font-size: 16px; font-weight: 700; letter-spacing: 0.02em; justify-self: start">
+      <a href="Settings.dc.html" aria-label="{{ t.openSettings }}" style="color: #ededed; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; gap: 8px"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M24.49 7.51A12 12 0 1 0 24.49 24.49" fill="none" stroke="#fb923c" stroke-width="3.4" stroke-linecap="round"></path><g transform="translate(9.6 9.4) scale(0.55)"><path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z" fill="#ededed"></path></g></svg><span style="display: inline-flex; gap: 5px"><span style="font-weight: 700">Cezanne</span><span style="font-weight: 400; color: #c4c4cc">Control</span></span></a>
+    </h1>
+    <span style="font-size: 15px; white-space: nowrap">{{ dateTime }}</span>
+    <span style="display: inline-flex; align-items: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.2" stroke-linecap="round" role="img" aria-label="{{ t.wifiOn }}"><path d="M2 9a15 15 0 0 1 20 0"></path><path d="M5 12.5a10 10 0 0 1 14 0"></path><path d="M8.5 16a5 5 0 0 1 7 0"></path><circle cx="12" cy="19.5" r="1" fill="#22c55e"></circle></svg></span>
+  </header>
+
+  <div style="flex: 1 1 auto; display: flex; gap: 8px; padding: 10px 8px 6px; min-height: 0">
+    <div role="list" aria-label="{{ t.rooms }}" class="rooms" onPointerDown="{{ listDown }}" onPointerMove="{{ listMove }}" onPointerUp="{{ listUp }}" onPointerCancel="{{ listUp }}" style="touch-action: pan-y; cursor: grab; width: 186px; flex: 0 0 186px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; padding-right: 5px; box-sizing: border-box; min-height: 0">
+      <sc-for list="{{ rooms }}" as="room" hint-placeholder-count="4">
+        <button role="listitem" onClick="{{ room.select }}" aria-pressed="{{ room.pressed }}" aria-label="{{ room.aria }}" style="flex: 0 0 84px; height: 84px; box-sizing: border-box; border: 0; border-radius: 10px; background: {{ room.bg }}; color: #ededed; text-align: left; padding: 9px 12px; display: flex; flex-direction: column; justify-content: space-between; min-height: 0">
+          <span style="display: flex; justify-content: space-between; align-items: center; width: 100%; font-size: 13px">
+            <span>{{ room.name }}</span>
+            <sc-if value="{{ room.isOff }}" hint-placeholder-val="{{ false }}">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8"></path><path d="M6.6 6.6a8 8 0 1 0 10.8 0"></path></svg>
+            </sc-if>
+            <sc-if value="{{ room.isOn }}" hint-placeholder-val="{{ true }}">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="{{ room.flame }}" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z"></path></svg>
+            </sc-if>
+          </span>
+          <span style="font-size: 22px; font-weight: 700; color: {{ room.tempColor }}">{{ room.current }}</span>
+          <span style="font-size: 11px; color: #a1a1aa">{{ t.target }} {{ room.target }}C</span>
+        </button>
+      </sc-for>
+    </div>
+
+    <section aria-label="Set temperature" style="flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; min-width: 0">
+      <h2 style="margin: 0 0 12px; font-size: 20px; font-weight: 500; color: #ededed; white-space: nowrap">{{ selName }}</h2>
+      <div role="img" aria-label="{{ dialAria }}" onPointerDown="{{ dialDown }}" onPointerMove="{{ dialMove }}" onPointerUp="{{ dialUp }}" onPointerCancel="{{ dialUp }}" style="position: relative; width: 240px; height: 205px; touch-action: none">
+        <svg width="240" height="205" viewBox="40 -12 170 145" aria-hidden="true" style="display: block">
+        <path d="M66 125 A78 78 0 1 1 184 125" fill="none" stroke="#363941" stroke-width="9" stroke-linecap="round"></path>
+        <path d="M66 125 A78 78 0 1 1 184 125" fill="none" stroke="{{ dialColor }}" stroke-width="9" stroke-linecap="round" pathLength="100" stroke-dasharray="{{ dash }}"></path>
+        <circle cx="{{ knobX }}" cy="{{ knobY }}" r="9" fill="{{ dialColor }}" stroke="#1c1d22" stroke-width="2" style="cursor: grab"></circle>
+      </svg>
+        <div style="position: absolute; left: 50%; top: 123px; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap">
+          <span style="font-size: 50px; font-weight: 500; line-height: 1; color: {{ targetColor }}">{{ selTarget }}</span>
+          <span style="font-size: 14px; letter-spacing: 0.1em; color: #a1a1aa; margin-top: 4px">{{ selState }}</span>
+          <span style="font-size: 17px; color: #ededed; margin-top: 6px">{{ selCurrent }}</span>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 22px; margin-top: 4px">
+        <button aria-label="{{ t.lower }}" onClick="{{ minusClick }}" onPointerDown="{{ minusDown }}" onPointerUp="{{ stopRepeat }}" onPointerLeave="{{ stopRepeat }}" style="width: 53px; height: 53px; border-radius: 50%; border: 1.5px solid #4a4c55; background: transparent; color: #ededed; font-size: 26px; line-height: 1; display: inline-flex; align-items: center; justify-content: center">−</button>
+        <button aria-label="{{ pillAria }}" onClick="{{ toggle }}" style="height: 44px; min-width: 92px; padding: 0 18px; border-radius: 22px; border: {{ pillBorder }}; background: {{ pillBg }}; color: {{ pillFg }}; font-size: 15px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 8px">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8"></path><path d="M6.6 6.6a8 8 0 1 0 10.8 0"></path></svg>
+          {{ pillLabel }}
+        </button>
+        <button aria-label="{{ t.raise }}" onClick="{{ plusClick }}" onPointerDown="{{ plusDown }}" onPointerUp="{{ stopRepeat }}" onPointerLeave="{{ stopRepeat }}" style="width: 53px; height: 53px; border-radius: 50%; border: 1.5px solid #4a4c55; background: transparent; color: #ededed; font-size: 26px; line-height: 1; display: inline-flex; align-items: center; justify-content: center">+</button>
+      </div>
+      <div role="group" aria-label="{{ t.presets }}" style="margin-top: auto; padding-bottom: 2px; width: 100%; box-sizing: border-box; display: flex; gap: 6px">
+        <button onClick="{{ comfort }}" aria-label="{{ comfortAria }}" style="border: 1.5px solid #4a4c55; border-radius: 22px; background: transparent; color: #ededed; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 5px; height: 44px; flex: 1 1 auto; white-space: nowrap">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"></path><path d="M5 10v10h14V10"></path><path d="M10 20v-6h4v6"></path></svg>
+          {{ t.comfort }}
+        </button>
+        <button onClick="{{ eco }}" aria-label="{{ ecoAria }}" style="border: 1.5px solid #4a4c55; border-radius: 22px; background: transparent; color: #ededed; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 5px; height: 44px; flex: 1 1 auto; white-space: nowrap">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19c0-9 6-14 15-14 0 9-5 15-14 15"></path><path d="M5 19l8-8"></path></svg>
+          {{ t.eco }}
+        </button>
+        <button onClick="{{ antiFreeze }}" aria-label="{{ antiFreezeAria }}" style="border: 1.5px solid #4a4c55; border-radius: 22px; background: transparent; color: #ededed; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 5px; height: 44px; flex: 1 1 auto; white-space: nowrap">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20"></path><path d="M3.3 7l17.4 10"></path><path d="M20.7 7L3.3 17"></path><path d="M9 4l3 3 3-3"></path><path d="M9 20l3-3 3 3"></path></svg>
+          {{ t.antiFreeze }}
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <nav aria-label="{{ t.wholeHouse }}" style="height: 58px; flex: 0 0 auto; margin: 0 12px; border-top: 1px solid #363941; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; align-items: center">
+    <button onClick="{{ allOff }}" style="border: 0; background: transparent; color: #ededed; border-radius: 10px; font-size: 11px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0 2px; height: 50px; min-width: 0; white-space: nowrap">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v8"></path><path d="M6.6 6.6a8 8 0 1 0 10.8 0"></path></svg>
+      {{ t.allOff }}
+    </button>
+    <button onClick="{{ allComfort }}" aria-label="{{ allComfortAria }}" style="border: 0; background: transparent; color: #ededed; border-radius: 10px; font-size: 11px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0 2px; height: 50px; min-width: 0; white-space: nowrap">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"></path><path d="M5 10v10h14V10"></path><path d="M10 20v-6h4v6"></path></svg>
+      {{ t.allComfort }}
+    </button>
+    <button onClick="{{ allEco }}" aria-label="{{ allEcoAria }}" style="border: 0; background: transparent; color: #ededed; border-radius: 10px; font-size: 11px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0 2px; height: 50px; min-width: 0; white-space: nowrap">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19c0-9 6-14 15-14 0 9-5 15-14 15"></path><path d="M5 19l8-8"></path></svg>
+      {{ t.allEco }}
+    </button>
+    <button onClick="{{ allAntiFreeze }}" aria-label="{{ allAntiFreezeAria }}" style="border: 0; background: transparent; color: #ededed; border-radius: 10px; font-size: 11px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0 2px; height: 50px; min-width: 0; white-space: nowrap">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20"></path><path d="M3.3 7l17.4 10"></path><path d="M20.7 7L3.3 17"></path><path d="M9 4l3 3 3-3"></path><path d="M9 20l3-3 3 3"></path></svg>
+      {{ t.allAntiFreeze }}
+    </button>
+    <button onClick="{{ toggleAway }}" aria-pressed="{{ awayPressed }}" aria-label="{{ awayAria }}" style="border: 0; background: {{ awayBg }}; color: {{ awayFg }}; border-radius: 10px; font-size: 11px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0 2px; height: 50px; min-width: 0; white-space: nowrap">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5L10 4l7 6.5"></path><path d="M5 9v11h7"></path><path d="M15 16h7"></path><path d="M19 13l3 3-3 3"></path></svg>
+      {{ awayLabel }}
+    </button>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"language":{"editor":"enum","options":["en","fr"],"default":"en","section":"Language"},"comfortTemp":{"editor":"float","default":21,"min":5,"max":30,"step":0.5,"unit":"°C","section":"Presets"},"ecoTemp":{"editor":"float","default":18,"min":5,"max":30,"step":0.5,"unit":"°C","section":"Presets"},"awayTemp":{"editor":"float","default":16,"min":5,"max":30,"step":0.5,"unit":"°C","section":"Presets"},"antiFreezeTemp":{"editor":"float","default":7,"min":5,"max":12,"step":0.5,"unit":"°C","section":"Presets"},"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    let saved = null;
+    try { saved = window.localStorage.getItem('cezanne.lang'); } catch (e) { saved = null; }
+    this.state = {
+      lang: saved,
+      sel: 0,
+      away: null,
+      now: Date.now(),
+      rooms: [
+        { name: 'Living room', target: 22.0, current: 20.5, on: true, heating: true },
+        { name: 'Bedroom 1', target: 20.0, current: 19.0, on: true, heating: true },
+        { name: 'Bedroom 2', target: 19.0, current: 18.5, on: false, heating: false },
+        { name: 'Office', target: 21.0, current: 21.0, on: true, heating: false },
+        { name: 'Kitchen', target: 20.0, current: 19.6, on: true, heating: true },
+        { name: 'Bathroom', target: 23.0, current: 22.4, on: true, heating: true }
+      ]
+    };
+    this.repeatTimer = null;
+    this.repeated = false;
+  }
+
+  // Dial geometry (viewBox units): arc centre, start angle and sweep of the 270-degree style arc.
+  dialAngleFor(e) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const k = rect.width / 170;
+    const vx = 40 + (e.clientX - rect.left) / k;
+    const vy = -12 + (e.clientY - rect.top) / k;
+    const dx = vx - 125, dy = vy - 73.98;
+    return { dist: Math.sqrt(dx * dx + dy * dy), deg: Math.atan2(dy, dx) * 180 / Math.PI };
+  }
+
+  setFromAngle(deg) {
+    const A0 = 139.15, SWEEP = 261.7;
+    let t = deg - A0;
+    while (t < 0) t += 360;
+    if (t > SWEEP) t = t > SWEEP + (360 - SWEEP) / 2 ? 0 : SWEEP;
+    const target = Math.round((5 + 25 * (t / SWEEP)) * 2) / 2;
+    const cur = this.state.rooms[this.state.sel].target;
+    if (target !== cur) this.updateSel((r) => Object.assign({}, r, { target: target }));
+  }
+
+  componentDidMount() {
+    this.simTimer = setInterval(() => this.simulate(), 5000);
+    this.clockTimer = setInterval(() => this.setState({ now: Date.now() }), 15000);
+  }
+
+  componentWillUnmount() {
+    clearInterval(this.simTimer);
+    clearInterval(this.clockTimer);
+    this.stopRepeat();
+  }
+
+  evaluate(r) {
+    let heating = r.heating;
+    if (!r.on) heating = false;
+    else if (r.current < r.target - 0.3) heating = true;
+    else if (r.current >= r.target) heating = false;
+    return Object.assign({}, r, { heating: heating });
+  }
+
+  simulate() {
+    const rooms = this.state.rooms.map((r) => {
+      const e = this.evaluate(r);
+      let c = e.current;
+      if (e.heating) c += 0.1;
+      else if (c > 16) c -= 0.05;
+      return Object.assign({}, e, { current: Math.round(c * 100) / 100 });
+    });
+    this.setState({ rooms: rooms });
+  }
+
+  updateSel(fn) {
+    const rooms = this.state.rooms.map((r, i) => (i === this.state.sel ? this.evaluate(fn(r)) : r));
+    this.setState({ rooms: rooms });
+  }
+
+  step(d) {
+    this.updateSel((r) => Object.assign({}, r, { target: Math.min(30, Math.max(5, r.target + d)) }));
+  }
+
+  startRepeat(d) {
+    this.stopRepeat();
+    this.repeated = false;
+    this.repeatTimer = setTimeout(() => {
+      this.repeatTimer = setInterval(() => { this.repeated = true; this.step(d); }, 150);
+    }, 600);
+  }
+
+  stopRepeat() {
+    if (this.repeatTimer) { clearTimeout(this.repeatTimer); clearInterval(this.repeatTimer); }
+    this.repeatTimer = null;
+  }
+
+  preset(on, temp) {
+    const rooms = this.state.rooms.map((r) => this.evaluate(Object.assign({}, r, on ? { on: true, target: temp } : { on: false })));
+    this.setState({ rooms: rooms });
+  }
+
+  renderVals() {
+    const comfortT = this.props.comfortTemp ?? 21;
+    const ecoT = this.props.ecoTemp ?? 18;
+    const frostT = this.props.antiFreezeTemp ?? 7;
+    const awayT = this.props.awayTemp ?? 16;
+    const away = this.state.away !== null;
+    const lang = (this.state.lang || this.props.language || 'en') === 'fr' ? 'fr' : 'en';
+    const fr = lang === 'fr';
+    const T = {
+      en: { openSettings: 'Cezanne Control, open settings', wifiOn: 'Wi-Fi connected', rooms: 'Rooms', target: 'Target', lower: 'Lower target', raise: 'Raise target', presets: 'Presets', wholeHouse: 'Whole house',
+            comfort: 'Comfort', eco: 'Eco', antiFreeze: 'Anti-freeze', allOff: 'All OFF', allComfort: 'All Comfort', allEco: 'All Eco', allAntiFreeze: 'All Anti-freeze',
+            heating: 'HEATING', idle: 'IDLE', off: 'OFF', now: 'Now', on: 'ON', turnOn: 'Turn on', turnOff: 'Turn off', heater: 'heater', setTo: 'set to', targetLc: 'target',
+            away: 'Away', awayOn: 'Away · on', awayOnAria: 'Away mode on at {t}, tap when back home to restore', awayOffAria: 'Leaving the house: set all rooms to {t}',
+            roomPreset: '{room}: {p} at {t}', allPreset: 'All rooms {p} at {t}' },
+      fr: { openSettings: 'Cezanne Control, ouvrir les paramètres', wifiOn: 'Wi-Fi connecté', rooms: 'Pièces', target: 'Consigne', lower: 'Baisser la consigne', raise: 'Augmenter la consigne', presets: 'Préréglages', wholeHouse: 'Toute la maison',
+            comfort: 'Confort', eco: 'Éco', antiFreeze: 'Hors-gel', allOff: 'Tout ARRÊT', allComfort: 'Tout Confort', allEco: 'Tout Éco', allAntiFreeze: 'Tout Hors-gel',
+            heating: 'CHAUFFE', idle: 'EN ATTENTE', off: 'ARRÊT', now: 'Actuel', on: 'MARCHE', turnOn: 'Allumer', turnOff: 'Éteindre', heater: 'chauffage', setTo: 'réglé sur', targetLc: 'consigne',
+            away: 'Absent', awayOn: 'Absent · actif', awayOnAria: 'Mode absent actif à {t}, touchez au retour pour restaurer', awayOffAria: 'Départ de la maison : toutes les pièces à {t}',
+            roomPreset: '{room} : {p} à {t}', allPreset: 'Toutes les pièces {p} à {t}' }
+    }[lang];
+    const ROOM_FR = { 'Living room': 'Salon', 'Bedroom 1': 'Chambre 1', 'Bedroom 2': 'Chambre 2', 'Office': 'Bureau', 'Kitchen': 'Cuisine', 'Bathroom': 'Salle de bain' };
+    const rn = (r) => (fr ? (ROOM_FR[r.name] || r.name) : r.name);
+    const fill = (tpl, o) => tpl.replace(/\{(\w+)\}/g, (m, k) => o[k]);
+    const deg = (v) => (fr ? v.toFixed(1).replace('.', ',') : v.toFixed(1)) + '°';
+    const colourOf = (r) => (!r.on ? '#52525b' : r.heating ? '#fb923c' : '#60a5fa');
+    const stateOf = (r) => (!r.on ? T.off : r.heating ? T.heating : T.idle);
+    const sel = this.state.rooms[this.state.sel];
+    const frac = (sel.target - 5) / 25;
+    const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).format(new Date(this.state.now));
+    const dtParts = new Intl.DateTimeFormat(fr ? 'fr-FR' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Europe/Paris' }).formatToParts(new Date(this.state.now));
+    const dp = {};
+    dtParts.forEach((x) => { dp[x.type] = x.value; });
+    const tidy = (w) => { const x = w.replace(/\./g, ''); return x.charAt(0).toUpperCase() + x.slice(1); };
+    const dateTime = (fr ? tidy(dp.weekday) : dp.weekday) + ', ' + dp.day + ' ' + (fr ? tidy(dp.month) : dp.month) + ' ' + dp.hour + ':' + dp.minute;
+
+    return {
+      clock: clock,
+      dateTime: dateTime,
+      rooms: this.state.rooms.map((r, i) => ({
+        name: rn(r),
+        current: deg(r.current),
+        target: deg(r.target),
+        bg: i === this.state.sel ? '#343a4d' : '#25262b',
+        pressed: i === this.state.sel ? 'true' : 'false',
+        aria: rn(r) + ', ' + deg(r.current) + ', ' + T.targetLc + ' ' + deg(r.target) + ', ' + stateOf(r).toLowerCase(),
+        isOff: !r.on,
+        isOn: r.on,
+        flame: r.heating ? '#fb923c' : '#60a5fa',
+        tempColor: r.on ? '#ededed' : '#a1a1aa',
+        select: () => { if (this.listMoved) { this.listMoved = false; return; } this.setState({ sel: i }); }
+      })),
+      t: T,
+      selName: rn(sel),
+      selTarget: deg(sel.target),
+      selState: stateOf(sel),
+      selCurrent: T.now + ' ' + deg(sel.current),
+      selOn: sel.on ? 'true' : 'false',
+      dialColor: colourOf(sel),
+      targetColor: sel.on ? '#ffffff' : '#a1a1aa',
+      dash: (frac * 100).toFixed(1) + ' 100',
+      knobX: (125 + 78 * Math.cos((139.15 + 261.7 * frac) * Math.PI / 180)).toFixed(2),
+      knobY: (73.98 + 78 * Math.sin((139.15 + 261.7 * frac) * Math.PI / 180)).toFixed(2),
+      dialDown: (e) => {
+        const a = this.dialAngleFor(e);
+        if (a.dist < 58 || a.dist > 100) return;  // only on or near the ring
+        this.dragging = true;
+        if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId);
+        this.setFromAngle(a.deg);
+      },
+      dialMove: (e) => { if (this.dragging) this.setFromAngle(this.dialAngleFor(e).deg); },
+      dialUp: () => { this.dragging = false; },
+      listDown: (e) => {
+        if (e.pointerType === 'touch') return;  // touch uses native swipe scrolling
+        this.listDrag = { y: e.clientY, top: e.currentTarget.scrollTop, el: e.currentTarget };
+        this.listMoved = false;
+      },
+      listMove: (e) => {
+        const d = this.listDrag;
+        if (!d) return;
+        const dy = e.clientY - d.y;
+        if (Math.abs(dy) > 5) this.listMoved = true;
+        if (this.listMoved) d.el.scrollTop = d.top - dy;
+      },
+      listUp: () => { this.listDrag = null; },
+      dialAria: rn(sel) + ' ' + T.setTo + ' ' + deg(sel.target) + ', ' + stateOf(sel).toLowerCase() + ', ' + T.now.toLowerCase() + ' ' + deg(sel.current),
+      pillLabel: sel.on ? T.off : T.on,
+      pillAria: (sel.on ? T.turnOff : T.turnOn) + ' ' + T.heater + ' ' + rn(sel),
+      pillBg: sel.on ? 'transparent' : '#ededed',
+      pillFg: sel.on ? '#ededed' : '#1c1d22',
+      pillBorder: sel.on ? '1.5px solid #4a4c55' : '0',
+      minusClick: () => { if (!this.repeated) this.step(-0.5); this.repeated = false; },
+      plusClick: () => { if (!this.repeated) this.step(0.5); this.repeated = false; },
+      minusDown: () => this.startRepeat(-0.5),
+      plusDown: () => this.startRepeat(0.5),
+      stopRepeat: () => this.stopRepeat(),
+      toggle: () => this.updateSel((r) => Object.assign({}, r, { on: !r.on })),
+      allOff: () => this.preset(false, 0),
+      comfort: () => this.updateSel((r) => Object.assign({}, r, { on: true, target: comfortT })),
+      eco: () => this.updateSel((r) => Object.assign({}, r, { on: true, target: ecoT })),
+      allComfort: () => this.preset(true, comfortT),
+      allEco: () => this.preset(true, ecoT),
+      allAntiFreeze: () => this.preset(true, frostT),
+      awayLabel: away ? T.awayOn : T.away,
+      antiFreeze: () => this.updateSel((r) => Object.assign({}, r, { on: true, target: frostT })),
+      away: away,
+      awayPressed: away ? 'true' : 'false',
+      awayAria: fill(away ? T.awayOnAria : T.awayOffAria, { t: deg(awayT) }),
+      awayBg: away ? '#fb923c' : 'transparent',
+      awayFg: away ? '#1c1d22' : '#ededed',
+      awayBorder: away ? '0' : '1.5px solid #4a4c55',
+      toggleAway: () => {
+        if (this.state.away === null) {
+          const saved = this.state.rooms.map((r) => ({ on: r.on, target: r.target }));
+          const rooms = this.state.rooms.map((r) => this.evaluate(Object.assign({}, r, { on: true, target: awayT })));
+          this.setState({ away: saved, rooms: rooms });
+        } else {
+          const saved = this.state.away;
+          const rooms = this.state.rooms.map((r, i) => this.evaluate(Object.assign({}, r, saved[i])));
+          this.setState({ away: null, rooms: rooms });
+        }
+      },
+      antiFreezeAria: fill(T.roomPreset, { room: rn(sel), p: T.antiFreeze.toLowerCase(), t: deg(frostT) }),
+      allAntiFreezeAria: fill(T.allPreset, { p: T.antiFreeze.toLowerCase(), t: deg(frostT) }),
+      comfortAria: fill(T.roomPreset, { room: rn(sel), p: T.comfort.toLowerCase(), t: deg(comfortT) }),
+      ecoAria: fill(T.roomPreset, { room: rn(sel), p: T.eco.toLowerCase(), t: deg(ecoT) }),
+      allComfortAria: fill(T.allPreset, { p: T.comfort.toLowerCase(), t: deg(comfortT) }),
+      allEcoAria: fill(T.allPreset, { p: T.eco.toLowerCase(), t: deg(ecoT) })
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+# secrets (filled by the user, never committed)
+wifi_secrets.h
+tuya_secrets.h
+tuya/tuya_secrets.json
+# toolchain, vendor code, build output
+build/
+backup/
+venv/
+vendor/
+bin/
+arduino/data/
+arduino/staging/
+sketchbook/libraries/
+__pycache__/
+*.ppm
+.superpowers/
+arduino/arduino-cli.yaml

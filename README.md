@@ -28,8 +28,27 @@ Waveshare ESP32-S3-Touch-LCD-4B (480×480 IPS, capacitive touch).
 Arduino-ESP32 core 4.0, Arduino_GFX, ArduinoJson 7, FreeRTOS, arduino-cli.
 
 ## Setup
-1. Create a Tuya IoT cloud project, link your Smart Life account, authorize IoT Core.
-2. Copy your Access ID / Secret into `tuya_secrets.h` and your Wi-Fi into `wifi_secrets.h`
-   (both git-ignored).
-3. Build and flash with arduino-cli (FQBN in `docs/`).
+1. Create a Tuya IoT cloud project, link your Smart Life account (Devices → Link App Account),
+   and authorize IoT Core + Authorization Token Management. For heaters whose standard
+   instruction set has no `mode`, switch the product to **DP Instruction** mode.
+2. Copy the templates and fill them in (the copies are git-ignored):
+   - `sketchbook/cezanne/wifi_secrets.h.example` → `wifi_secrets.h`
+   - `sketchbook/cezanne/tuya_secrets.h.example` → `tuya_secrets.h` (Access ID / Secret from the
+     project Overview, device ID from the Devices tab)
+   - `tuya/tuya_secrets.json.example` → `tuya_secrets.json` (for the PC script)
+   - `arduino/arduino-cli.yaml.example` → `arduino-cli.yaml` (set your paths)
+3. Install the ESP32 core 4.0 and the libraries (GFX Library for Arduino 1.7, ArduinoJson 7;
+   SensorLib from the Waveshare board repo), then build and flash:
+   ```
+   FQBN="esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=16M,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB"
+   arduino-cli compile --fqbn $FQBN --library <waveshare>/examples/arduino/libraries/SensorLib sketchbook/cezanne
+   arduino-cli upload  --fqbn $FQBN -p /dev/ttyACM0 sketchbook/cezanne
+   ```
+4. Optional: `tools/run_tests.sh` runs the host tests; `python3 tuya/tuya_cli.py status` reads the heater.
 
+`CLOUD_READ_ONLY` at the top of `cezanne.ino` (1 = only read the heater) is handy for a first run.
+
+## Notes
+- The free Tuya IoT Core trial must be extended periodically in the Tuya console, or API calls fail.
+- Never raise Core Debug Level above Info: at Debug/Verbose, HTTPClient prints the request headers
+  (access token, signature) to the serial port.

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cezanne Control settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0;background:#1c1d22}
+a{color:#ededed}a:hover{color:#ffffff}
+a:focus-visible,button:focus-visible{outline:2px solid #60a5fa;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 480px; height: 480px; box-sizing: border-box; background: #1c1d22; color: #ededed; font-family: Ubuntu, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+  <header style="height: 50px; flex: 0 0 auto; margin: 0 12px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #363941">
+    <a href="Main.dc.html" aria-label="{{ t.back }}" style="width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid #4a4c55; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; text-decoration: none">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+    </a>
+    <h1 style="margin: 0; font-size: 16px; font-weight: 700; letter-spacing: 0.02em">{{ t.title }}</h1>
+  </header>
+  <ul style="list-style: none; margin: 0; padding: 8px 12px; display: flex; flex-direction: column; gap: 6px">
+    <li style="height: 52px; border-radius: 10px; background: #25262b; display: flex; align-items: center; gap: 12px; padding: 0 6px 0 14px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18"></path><path d="M12 3a14 14 0 0 1 0 18"></path><path d="M12 3a14 14 0 0 0 0 18"></path></svg>
+      <span id="lang-label" style="flex: 1 1 auto; font-size: 15px">{{ t.language }}</span>
+      <div role="radiogroup" aria-labelledby="lang-label" style="display: inline-flex; gap: 4px; background: #1c1d22; border-radius: 22px; padding: 3px">
+        <button role="radio" aria-checked="{{ enChecked }}" onClick="{{ pickEn }}" style="height: 40px; padding: 0 14px; border-radius: 20px; border: 0; background: {{ enBg }}; color: {{ enFg }}; font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer">English</button>
+        <button role="radio" aria-checked="{{ frChecked }}" onClick="{{ pickFr }}" lang="fr" style="height: 40px; padding: 0 14px; border-radius: 20px; border: 0; background: {{ frBg }}; color: {{ frFg }}; font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer">Français</button>
+      </div>
+    </li>
+    <li style="height: 52px; border-radius: 10px; background: #25262b; display: flex; align-items: center; gap: 12px; padding: 0 14px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"></path><path d="M5 10v10h14V10"></path></svg>
+      <span style="flex: 1 1 auto; font-size: 15px">{{ t.rooms }}</span>
+      <span style="font-size: 13px; color: #a1a1aa">{{ t.phRooms }}</span>
+    </li>
+    <li style="height: 52px; border-radius: 10px; background: #25262b; display: flex; align-items: center; gap: 12px; padding: 0 14px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z"></path></svg>
+      <span style="flex: 1 1 auto; font-size: 15px">{{ t.heater }}</span>
+      <span style="font-size: 13px; color: #a1a1aa">{{ t.phHeater }}</span>
+    </li>
+    <li style="height: 52px; border-radius: 10px; background: #25262b; display: flex; align-items: center; gap: 12px; padding: 0 14px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h10M18 8h2M4 16h2M10 16h10"></path><circle cx="16" cy="8" r="2"></circle><circle cx="8" cy="16" r="2"></circle></svg>
+      <span style="flex: 1 1 auto; font-size: 15px">{{ t.presets }}</span>
+      <span style="font-size: 13px; color: #a1a1aa">{{ t.phPresets }}</span>
+    </li>
+    <li style="height: 52px; border-radius: 10px; background: #25262b; display: flex; align-items: center; gap: 12px; padding: 0 14px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 9a15 15 0 0 1 20 0"></path><path d="M5 12.5a10 10 0 0 1 14 0"></path><path d="M8.5 16a5 5 0 0 1 7 0"></path></svg>
+      <span style="flex: 1 1 auto; font-size: 15px">{{ t.wifi }}</span>
+      <span style="font-size: 13px; color: #a1a1aa">{{ t.phWifi }}</span>
+    </li>
+    <li style="height: 52px; border-radius: 10px; background: #25262b; display: flex; align-items: center; gap: 12px; padding: 0 14px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"></path></svg>
+      <span style="flex: 1 1 auto; font-size: 15px">{{ t.display }}</span>
+      <span style="font-size: 13px; color: #a1a1aa">{{ t.phDisplay }}</span>
+    </li>
+    <li style="height: 52px; border-radius: 10px; background: #25262b; display: flex; align-items: center; gap: 12px; padding: 0 14px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v6"></path><circle cx="12" cy="7.5" r="0.8" fill="#a1a1aa"></circle></svg>
+      <span style="flex: 1 1 auto; font-size: 15px">{{ t.about }}</span>
+      <span style="font-size: 13px; color: #a1a1aa">{{ t.phAbout }}</span>
+    </li>
+  </ul>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    let saved = null;
+    try { saved = window.localStorage.getItem('cezanne.lang'); } catch (e) { saved = null; }
+    this.state = { lang: saved === 'fr' ? 'fr' : 'en' };
+  }
+  pick(lang) {
+    try { window.localStorage.setItem('cezanne.lang', lang); } catch (e) { /* storage unavailable */ }
+    this.setState({ lang: lang });
+  }
+  renderVals() {
+    const T = {
+      en: { title: 'Settings', back: 'Back to Cezanne Control', language: 'Language', rooms: 'Rooms', heater: 'Heater connection', presets: 'Preset temperatures', wifi: 'Wi-Fi', display: 'Display', about: 'About',
+            phRooms: '[ROOM NAMES]', phHeater: '[NOT SET UP]', phPresets: '[4 PRESETS]', phWifi: '[NETWORK NAME]', phDisplay: '[BRIGHTNESS / SLEEP]', phAbout: '[DEVICE / VERSION]' },
+      fr: { title: 'Paramètres', back: 'Retour à Cezanne Control', language: 'Langue', rooms: 'Pièces', heater: 'Connexion chauffage', presets: 'Températures préréglées', wifi: 'Wi-Fi', display: 'Écran', about: 'À propos',
+            phRooms: '[NOMS DES PIÈCES]', phHeater: '[NON CONFIGURÉ]', phPresets: '[4 PRÉRÉGLAGES]', phWifi: '[NOM DU RÉSEAU]', phDisplay: '[LUMINOSITÉ / VEILLE]', phAbout: '[APPAREIL / VERSION]' }
+    };
+    const en = this.state.lang === 'en';
+    return {
+      t: T[this.state.lang],
+      enChecked: en ? 'true' : 'false',
+      frChecked: en ? 'false' : 'true',
+      enBg: en ? '#ededed' : 'transparent',
+      enFg: en ? '#1c1d22' : '#a1a1aa',
+      frBg: en ? 'transparent' : '#ededed',
+      frFg: en ? '#a1a1aa' : '#1c1d22',
+      pickEn: () => this.pick('en'),
+      pickFr: () => this.pick('fr')
+    };
+  }
+}
+</script>
+</body>
+</html>
