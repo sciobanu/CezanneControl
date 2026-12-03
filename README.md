@@ -57,6 +57,58 @@ also served by Open-Meteo.
 - `tools/weather/probe_openmeteo.py "<place>" [fr]` shows what the three Open-Meteo services return
   for a place (fields, coordinates, response sizes).
 
+## Architecture
+
+```mermaid
+flowchart LR
+  touch["GT911 touch"] --> loop["Arduino loop · core 1<br/>touch → ui → draw → flush"]
+  loop --> panel["480×480 panel"]
+  loop <--> nvs[("NVS")]
+  loop <-->|"commands / heater state"| tuya["tuya task · core 0"]
+  loop <-->|"place / forecast, AQI"| wx["wx task · core 0"]
+  loop --> snd["sound task · core 1"]
+  tuya -->|"signed HTTPS"| tcloud["Tuya cloud (EU)"]
+  wx -->|"HTTPS"| om["Open-Meteo"]
+  snd -->|"I2S"| codec["ES8311 codec + speaker"]
+```
+
+**Threads.** The screen never waits for the network.
+- **Arduino loop (core 1)**: reads touch, updates the UI state (`ui.h`), draws the whole frame into a
+  480×480 RGB565 canvas in PSRAM and flushes it to the panel. It also runs the Wi-Fi join, NTP
+  (Europe/Paris), the NVS saves and the hand-over to the two network tasks.
+- **`tuya` task (core 0)**: the only code that talks to the heater. It sends queued commands and
+  polls Radiateur Salon1: every 15 s while the panel is in use, every 3 min otherwise, and right
+  after a command so the screen shows the heater's real state.
+- **`wx` task (core 0)**: place search, forecast and air quality. It refreshes every 30 min, retries
+  3 min after a failure and starts only once Wi-Fi is up and the clock is set.
+- **`sound` task (core 1)**: plays the queued sounds through I2S to the ES8311 codec.
+
+The tasks share data only through small mutex-guarded hand-over functions (`cloudSubmit` /
+`cloudTake`, `wxSearch` / `wxTakeSearch`, `wxSetPlace` / `wxTake`).
+
+**Pure code and board code.** Everything that decides something is plain C++ with no Arduino
+dependency, so it builds and is tested on a PC:
+`ui.h`, `ui_weather.h`, `settings.h`, `keyboard.h`, `wifi_flow.h`, `heater.h`, `tuya_sign.h`,
+`weather.h`, `chime.h`.
+Only `cezanne.ino`, `tuya_cloud.h`, `weather_net.h`, `sound.h` and `es8311.*` touch the hardware
+or the network. `tools/cezanne_host.cpp` renders any screen to PNG on the PC from the same `ui.h`.
+
+**Settings in NVS** (namespace `cezanne`):
+
+| Keys | What |
+|---|---|
+| `lang` | English / French |
+| `rooms`, `link`, `selId` | rooms (`id:name` per line), the room Salon1 drives, the selected room |
+| `pCom`, `pEco`, `pAway` | preset temperatures (°C × 10) |
+| `wSsid`, `wPass` | Wi-Fi network (defaults from `wifi_secrets.h`) |
+| `away`, `awOn`, `awDp`, `awT` | away mode |
+| `wxName`, `wxReg`, `wxCty`, `wxLat`, `wxLon`, `wxF` | weather place, its coordinates, °C/°F |
+
+**Assets and design.** `tools/cezanne_gen.py` turns the fonts and icons into alpha masks in
+`assets.h` (Latin-1 and Latin Extended-A for place names). The screens follow the design canvas
+in `design/cezanne/*.dc.html`; `tools/cezanne_mkstatic.js` expands an artboard into static HTML
+to compare it with a host render.
+
 ## How it's built
 - `ui.h`: hardware-independent UI (480×480 RGB565 framebuffer), also builds on the PC for screenshots
 - `settings.h`, `keyboard.h`, `wifi_flow.h`: settings model and NVS formats, on-screen keyboard, Wi-Fi join logic
