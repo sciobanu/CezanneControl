@@ -52,7 +52,7 @@ int main(int argc, char **argv) {
     ui::fr = lang; const char *l = lang ? "fr" : "en";
     struct { const char *name; ui::Screen sc; } subs[] = {
       {"settings_list", ui::SETTINGS}, {"rooms", ui::S_ROOMS}, {"heater", ui::S_HEATER}, {"presets", ui::S_PRESETS},
-      {"about", ui::S_ABOUT}, {"main_rooms", ui::MAIN}};
+      {"about", ui::S_ABOUT}, {"language", ui::S_LANG}, {"main_rooms", ui::MAIN}};
     for (auto &sb : subs) {
       ui::screen = sb.sc; ui::pane = 0; ui::draw(buf);
       snprintf(p, sizeof p, "%s/%s_%s.ppm", dir, sb.name, l); save(p);

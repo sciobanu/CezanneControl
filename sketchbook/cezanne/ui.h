@@ -42,7 +42,7 @@ bool pollRequested = false;   // the link moved: platform asks the cloud for an 
 Room rooms[MAX_ROOMS];
 int nrooms = 0;
 
-enum Screen { MAIN, SETTINGS, S_ROOMS, S_HEATER, S_PRESETS, S_WIFI, S_ABOUT, S_WEATHER, WEATHER };
+enum Screen { MAIN, SETTINGS, S_ROOMS, S_HEATER, S_PRESETS, S_WIFI, S_ABOUT, S_WEATHER, WEATHER, S_LANG };
 Screen screen = MAIN;
 bool fr = false;          // language
 int sel = 0;              // selected room
@@ -62,7 +62,7 @@ int retryAttempts = 0;
 // heater link (wired by the platform)
 void (*onCommand)(const Cmd &) = nullptr;  // each panel action becomes one command
 uint32_t cmdIssued = 0;                    // id of the last command issued
-CloudStatus cloudStatus = CS_NONE;         // Settings "Heater connection"
+CloudStatus cloudStatus = CS_NONE;         // Settings "Devices"
 uint32_t lastTouch = 0;                    // millis() of the last touch-down, for adaptive polling
 bool holdTemp = false;                     // finger on the dial / ±: hold temp_set until it lifts
 
@@ -102,14 +102,14 @@ struct Lang {
 };
 const Lang EN = {"Target", "Comfort", "Eco", "Anti-freeze", "All OFF", "All Comfort", "All Eco", "All Anti-freeze",
   "HEATING", "IDLE", "OFF", "Now", "ON", "Away", "Away · on",
-  "Settings", "Language", "Rooms", "Heater connection", "Preset temperatures", "Wi-Fi", "About",
+  "Settings", "Language", "Rooms", "Devices", "Preset temperatures", "Wi-Fi", "About",
   "No Wi-Fi connection", "Can't reach", "Heater commands can't be sent until the connection is back.", "Wi-Fi settings",
   "Retry now", "Reconnecting…", "Trying to connect…", "Retrying automatically every 30 s.", "Still offline. Retrying automatically every 30 s.",
   "COMFORT", "ECO", "ANTI-FREEZE", "PROGRAMME", "OFFLINE", "Tuya · OK", "Tuya · error", "Tuya · not set up", "Tuya · connecting…",
   "NOT LINKED", "UPDATING…"};
 const Lang FR = {"Consigne", "Confort", "Éco", "Hors-gel", "Tout ARRÊT", "Tout Confort", "Tout Éco", "Tout Hors-gel",
   "CHAUFFE", "EN ATTENTE", "ARRÊT", "Actuel", "MARCHE", "Absent", "Absent · actif",
-  "Paramètres", "Langue", "Pièces", "Connexion chauffage", "Températures préréglées", "Wi-Fi", "À propos",
+  "Paramètres", "Langue", "Pièces", "Appareils", "Températures préréglées", "Wi-Fi", "À propos",
   "Pas de connexion Wi-Fi", "Impossible de joindre", "Les commandes de chauffage ne peuvent pas être envoyées tant que la connexion n’est pas rétablie.",
   "Paramètres Wi-Fi", "Réessayer", "Reconnexion…", "Tentative de connexion…", "Nouvel essai automatique toutes les 30 s.",
   "Toujours hors ligne. Nouvel essai automatique toutes les 30 s.",
@@ -611,6 +611,7 @@ struct SLang {
   const char *connected, *connecting, *scan, *scanning, *password, *cancel, *connect, *current, *secured, *open, *couldnt;
   const char *device, *screenL, *firmware, *heaters, *source, *restart, *restarting, *roomNameT, *ok, *space;
   const char *notConnected, *scanFailed;
+  const char *grpHome, *grpPanel, *grpSystem, *devices, *oneHeater, *heaterNoRoom;
 };
 const SLang SEN = {"%d rooms", "Add room", "Room %d", "Tuya cloud", "Test", "Testing…", "Connected · %d of %d rooms linked",
   "HEATER PER ROOM", "Linked", "Not linked",
@@ -618,14 +619,16 @@ const SLang SEN = {"%d rooms", "Add room", "Room %d", "Tuya cloud", "Test", "Tes
   "Connected · signal strong", "Connecting…", "Scan", "Scanning…", "Password for %s", "Cancel", "Connect", "Connected",
   "Secured", "Open", "Couldn't connect to %s",
   "Device", "Screen", "Firmware", "Heaters", "Source", "Restart panel", "Restarting…", "Room name", "OK", "space",
-  "Not connected", "Scan failed"};
+  "Not connected", "Scan failed",
+  "HOME", "PANEL", "CONNECTION AND SYSTEM", "Devices", "1 heater", "1 heater · no room"};
 const SLang SFR = {"%d pièces", "Ajouter une pièce", "Pièce %d", "Cloud Tuya", "Tester", "Test en cours…",
   "Connecté · %d pièces sur %d reliées", "CHAUFFAGE PAR PIÈCE", "Relié", "Non relié",
   "Absent", "Valeurs par défaut", "fixe", "Appliqué au prochain choix de préréglage.",
   "Connecté · signal fort", "Connexion…", "Chercher", "Recherche…", "Mot de passe pour %s", "Annuler", "Connecter", "Connecté",
   "Sécurisé", "Ouvert", "Connexion impossible à %s",
   "Appareil", "Écran", "Logiciel", "Chauffages", "Code source", "Redémarrer", "Redémarrage…", "Nom de la pièce", "OK", "espace",
-  "Non connecté", "Échec de la recherche"};
+  "Non connecté", "Échec de la recherche",
+  "MAISON", "PANNEAU", "CONNEXION ET SYSTÈME", "Appareils", "1 chauffage", "1 chauffage · sans pièce"};
 inline const SLang &S() { return fr ? SFR : SEN; }
 
 struct WLang {
@@ -697,52 +700,82 @@ void subHeader(const char *title) {
 }
 
 void presetSummary(char *b, size_t n) {
-  char c[16], e[16], a[16];
-  deg(c, cfg.preset[P_COMFORT] / 10.0f); deg(e, cfg.preset[P_ECO] / 10.0f); deg(a, 7.0f);
-  snprintf(b, n, "%s · %s · %s", c, e, a);
+  char c[16], e[16];
+  deg(c, cfg.preset[P_COMFORT] / 10.0f); deg(e, cfg.preset[P_ECO] / 10.0f);
+  snprintf(b, n, "%s · %s", c, e);
 }
 
+// Value shown on a Settings row; true = a problem (orange). dot: status dot colour, 0 = none.
+bool settingsValue(Screen s, char *b, size_t n, uint32_t &dot) {
+  dot = 0;
+  b[0] = 0;
+  switch (s) {
+    case S_ROOMS: snprintf(b, n, S().roomsN, nrooms); return false;
+    case S_HEATER:
+      if (cloudStatus == CS_ERROR || cloudStatus == CS_NONE) { snprintf(b, n, "%s", connText(cloudStatus)); dot = C_ORANGE; return true; }
+      dot = cloudStatus == CS_OK ? C_GREEN : C_LABEL;
+      if (!cfg.link) { snprintf(b, n, "%s", S().heaterNoRoom); return true; }
+      snprintf(b, n, "%s", S().oneHeater); return false;
+    case S_PRESETS: presetSummary(b, n); return false;
+    case S_LANG: snprintf(b, n, "%s", fr ? "Français" : "English"); return false;
+    case S_WEATHER:
+      if (!place.name[0]) { snprintf(b, n, "%s", WX().notSet); return false; }
+      snprintf(b, n, "%s · %s", place.name, unitF ? "°F" : "°C"); return false;
+    case S_WIFI:
+      if (!env.wifiConnected) { snprintf(b, n, "%s", S().notConnected); dot = C_ORANGE; return true; }
+      snprintf(b, n, "%s", env.ssid ? env.ssid : ""); dot = C_GREEN; return false;
+    case S_ABOUT: snprintf(b, n, "ESP32-S3"); return false;
+    default: return false;
+  }
+}
+
+// Settings list (canvas "Settings"): three groups, most used first; each row shows its value, problems in orange.
 void drawSettingsList() {
   subHeader(L().settings);
-  const float top0 = 59;
-  // language row with its segmented control
-  {
-    float cy = top0 + 26;
-    rrect(12, top0, 456, 52, 10, true, C_CARD);
-    icon(I_setGlobe20, 26, cy - 10, C_LABEL);
-    text(F_R15, 58, midBase(cy, 15), L().language, C_TEXT);
-    const char *opt[2] = {"English", "Français"};
-    float bw[2] = {28 + textW(F_M14, opt[0]), 28 + textW(F_M14, opt[1])};
-    float cw = 6 + bw[0] + 4 + bw[1], cx = 462 - cw;
-    rrect(cx, cy - 23, cw, 46, 22, true, C_BG);
-    float bx = cx + 3;
-    for (int k = 0; k < 2; k++) {
-      bool on = (k == 1) == fr;
-      if (on) rrect(bx, cy - 20, bw[k], 40, 20, true, C_TEXT);
-      text(F_M14, bx + 14, midBase(cy, 14), opt[k], on ? C_BG : C_LABEL);
-      addHit(bx, cy - 20, bw[k], 40, A_LANG, k);
-      bx += bw[k] + 4;
+  struct Row { Screen to; const Icon *ic; const char *lab; };
+  const Row home[3] = {{S_ROOMS, &I_setRooms20, L().roomsS}, {S_HEATER, &I_setPlug20, S().devices}, {S_PRESETS, &I_setSliders20, L().presets}};
+  const Row panel[2] = {{S_LANG, &I_setGlobe20, L().language}, {S_WEATHER, &I_setWx20, WX().weather}};
+  const Row sys[2] = {{S_WIFI, &I_setWifi20, L().wifi}, {S_ABOUT, &I_setInfo20, L().about}};
+  const struct { const char *title; const Row *rows; int n; } groups[3] = {
+    {S().grpHome, home, 3}, {S().grpPanel, panel, 2}, {S().grpSystem, sys, 2}};
+  const float ROW = 46;
+  float y = 55;
+  char v[64], fit[64];
+  for (auto &g : groups) {
+    text(F_M12, 16, topBase(y + 6, 12), g.title, C_LABEL, 0.96f);
+    float top = y + 24;
+    rrect(12, top, 456, ROW * g.n, 10, true, C_CARD);
+    for (int i = 0; i < g.n; i++, top += ROW) {
+      const Row &r = g.rows[i];
+      float cy = top + ROW / 2;
+      if (i) hline(12, 468, top, C_LINE);
+      icon(*r.ic, 26, cy - 10, C_LABEL);
+      float lx = text(F_R15, 58, midBase(cy, 15), r.lab, C_TEXT);
+      uint32_t dot;
+      bool warn = settingsValue(r.to, v, sizeof v, dot);
+      float room = 430 - (lx + 12) - (dot ? 16 : 0);
+      float vw = fitText(F_R13, v, room, fit, sizeof fit);
+      text(F_R13, 430 - vw, midBase(cy, 13), fit, warn ? C_ORANGE : C_LABEL);
+      if (dot) circle(430 - vw - 10, cy, 4, true, dot);
+      icon(I_chev16, 442, cy - 8, C_LABEL);
+      addHit(12, top, 456, ROW, A_OPEN, r.to);
     }
+    y = top + 4;
   }
-  const Icon *ic[6] = {&I_setRooms20, &I_setFlame20, &I_setSliders20, &I_setWifi20, &I_setWx20, &I_setInfo20};
-  const char *lab[6] = {L().roomsS, L().heater, L().presets, L().wifi, WX().weather, L().about};
-  const Screen to[6] = {S_ROOMS, S_HEATER, S_PRESETS, S_WIFI, S_WEATHER, S_ABOUT};
-  char v[6][64], fit[64];
-  snprintf(v[0], 64, S().roomsN, nrooms);
-  snprintf(v[1], 64, "%s", connText(cloudStatus));
-  presetSummary(v[2], 64);
-  snprintf(v[3], 64, "%s", env.ssid ? env.ssid : "");
-  snprintf(v[4], 64, "%s", place.name[0] ? place.name : WX().notSet);
-  snprintf(v[5], 64, "ESP32-S3");
-  for (int i = 0; i < 6; i++) {
-    float top = top0 + 58 * (i + 1), cy = top + 26;
+}
+
+// Settings › Language: one row per language, the current one marked.
+void drawLanguage() {
+  subHeader(L().language);
+  const char *opt[2] = {"English", "Français"};
+  for (int k = 0; k < 2; k++) {
+    float top = 59 + 58 * k, cy = top + 26;
+    bool on = (k == 1) == fr;
     rrect(12, top, 456, 52, 10, true, C_CARD);
-    icon(*ic[i], 26, cy - 10, C_LABEL);
-    float lx = text(F_R15, 58, midBase(cy, 15), lab[i], C_TEXT);
-    float vw = fitText(F_R13, v[i], 430 - (lx + 12), fit, sizeof fit);
-    text(F_R13, 430 - vw, midBase(cy, 13), fit, C_LABEL);
-    icon(I_chev16, 442, cy - 8, C_LABEL);
-    addHit(12, top, 456, 52, A_OPEN, to[i]);
+    text(F_R15, 26, midBase(cy, 15), opt[k], C_TEXT);
+    circle(444, cy, 10, false, 0, 1.5f, on ? C_TEXT : C_BORDER);
+    if (on) circle(444, cy, 5, true, C_TEXT);
+    addHit(12, top, 456, 52, A_LANG, k);
   }
 }
 
@@ -1185,6 +1218,7 @@ void draw(uint16_t *buffer) {
   else if (screen == S_PRESETS) drawPresets();
   else if (screen == S_WIFI) drawWifi();
   else if (screen == S_ABOUT) drawAbout();
+  else if (screen == S_LANG) drawLanguage();
   else if (screen == S_WEATHER) drawWeatherSettings();
   else if (screen == WEATHER) drawWeatherPage();
   else if (env.offline) drawNoWifi();

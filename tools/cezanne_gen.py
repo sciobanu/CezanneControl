@@ -164,6 +164,7 @@ WX_CLOUD = [('stroke', 'M7 19h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 11 4 4 0 0 0 7 
 WX_RCLOUD = [('stroke', 'M7 15h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 7 4 4 0 0 0 7 15z', 0)]
 WX_DROPS = [('stroke', 'M8 18l-1 3M12 18l-1 3M16 18l-1 3', 0)]
 def flakes(w): return [('dot', (8, 19, 0.9 + w / 2), 0), ('dot', (12, 21, 0.9 + w / 2), 0), ('dot', (16, 19, 0.9 + w / 2), 0)]
+PLUG = [('stroke', 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', 0)]
 PIN = [('stroke', 'M12 21c0 0-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z', 0), ('circle', (12, 9.5, 2.5), 0)]
 THERMO = [('stroke', 'M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z', 0)]
 WX_ICONS = []
@@ -189,7 +190,7 @@ ICONS = [  # name, size, viewbox, items
     ('bksp22', 22, 24, sw(BKSP, 2)), ('shift22', 22, 24, sw(SHIFT, 2)), ('eye20', 20, 24, sw(EYE, 2)),
     ('rooms18', 18, 24, sw(HOME2, 2)), ('wifiArcs18', 18, 24, sw(WIFI, 2)), ('restart16', 16, 24, sw(RETRY, 2)),
     ('logoArc26', 26, 32, [('stroke', 'M24.49 7.51A12 12 0 1 0 24.49 24.49', 3.4)]),
-    ('setWx20', 20, 24, sw(WX_PSUN + WX_PCLOUD, 2)), ('pin20', 20, 24, sw(PIN, 2)), ('thermo20', 20, 24, sw(THERMO, 2)),
+    ('setWx20', 20, 24, sw(WX_PSUN + WX_PCLOUD, 2)), ('pin20', 20, 24, sw(PIN, 2)), ('setPlug20', 20, 24, sw(PLUG, 2)), ('thermo20', 20, 24, sw(THERMO, 2)),
 ] + WX_ICONS
 for name, size, vb, items in ICONS:
     a = render(size, vb, items).tobytes()

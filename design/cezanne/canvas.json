@@ -1,1 +1,103 @@
-{"v": 3, "createdOnFiles": {"v": 1, "at": "2026-12-02T19:06:27Z"}, "title": "Cezanne Control", "launch": {"view": "canvas"}, "pages": [], "boards": {"Main.dc.html": {"x": 0, "y": 0, "w": 480, "h": 480, "title": "Cezanne Control · 480×480 board screen", "is_interactive": true}, "Settings.dc.html": {"x": 0, "y": 600, "w": 480, "h": 480, "title": "Settings", "is_interactive": true}, "NoWifi.dc.html": {"x": 560, "y": 600, "w": 480, "h": 480, "title": "No Wi-Fi (alternative screen)", "is_interactive": true}, "Logo.dc.html": {"x": 1000, "y": 0, "w": 480, "h": 240, "title": "Logo"}, "Weather.dc.html": {"x": 1120, "y": 600, "w": 480, "h": 480, "title": "Weather (Open-Meteo, sample data)", "is_interactive": true}}, "order": ["Main.dc.html", "Settings.dc.html", "NoWifi.dc.html", "Logo.dc.html", "Weather.dc.html"], "notes": {"about": {"x": 560, "y": 0, "w": 360, "size": "m", "fill": "gray", "text": "Exact size of the Waveshare ESP32-S3 4\" screen (480×480). Heaters are simulated: rooms warm 0.1° every 5 s while heating and cool toward 16° when off. Comfort / Eco temperatures are in Tweaks. Once agreed here, the design is ported to the board."}}, "designSystems": []}
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-02T19:06:27Z"
+  },
+  "title": "Cezanne Control",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 480,
+      "h": 480,
+      "title": "Cezanne Control · 480×480 board screen",
+      "is_interactive": true
+    },
+    "Settings.dc.html": {
+      "x": 0,
+      "y": 600,
+      "w": 480,
+      "h": 480,
+      "title": "Settings",
+      "is_interactive": true
+    },
+    "NoWifi.dc.html": {
+      "x": 560,
+      "y": 600,
+      "w": 480,
+      "h": 480,
+      "title": "No Wi-Fi (alternative screen)",
+      "is_interactive": true
+    },
+    "Logo.dc.html": {
+      "x": 1000,
+      "y": 0,
+      "w": 480,
+      "h": 240,
+      "title": "Logo"
+    },
+    "Weather.dc.html": {
+      "x": 1120,
+      "y": 600,
+      "w": 480,
+      "h": 480,
+      "title": "Weather (Open-Meteo, sample data)",
+      "is_interactive": true
+    },
+    "Devices.dc.html": {
+      "x": 0,
+      "y": 1200,
+      "w": 480,
+      "h": 480,
+      "title": "Devices and rooms (proposal, sample devices)",
+      "is_interactive": true
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Settings.dc.html",
+    "NoWifi.dc.html",
+    "Logo.dc.html",
+    "Weather.dc.html",
+    "Devices.dc.html"
+  ],
+  "notes": {
+    "about": {
+      "x": 560,
+      "y": 0,
+      "w": 360,
+      "size": 24,
+      "fill": "gray",
+      "text": "Exact size of the Waveshare ESP32-S3 4\" screen (480×480). Heaters are simulated: rooms warm 0.1° every 5 s while heating and cool toward 16° when off. Comfort / Eco temperatures are in Tweaks. Once agreed here, the design is ported to the board."
+    },
+    "devices": {
+      "x": 560,
+      "y": 1200,
+      "w": 420,
+      "size": 24,
+      "fill": "gray",
+      "text": "Proposal: devices first, then rooms.\n1. Add devices from the Tuya account (heaters, temperature or temperature + humidity sensors, window sensors); the type comes from the Tuya category.\n2. Attach each device to one room (or none). Attach from the device (pick its room) or from the room (add a free device).\nRules for a room:\n• Temperature shown: its sensor if it has one, else its heater's own reading, else --. Display only: heaters always regulate with their own built-in sensors; the panel sends them the room's target and mode.\n• Humidity: shown when a humidity sensor is attached.\n• Heaters: a room can have several. Setting the room's temperature or mode sends it to each of its heaters, one by one; no heater = display only.\n• Window sensor open: the room's heaters pause.\nSettings › Heater connection becomes Settings › Devices. Only Radiateur Salon1 is real; the other devices are samples."
+    },
+    "note-ix9110": {
+      "bold": false,
+      "kind": "title1",
+      "size": 24,
+      "text": "design/cezanne/Weather.dc.html",
+      "w": 240,
+      "x": 1218,
+      "y": 1760
+    }
+  },
+  "designSystems": [],
+  "attachments": {},
+  "noteOrder": [
+    "about",
+    "devices",
+    "note-ix9110"
+  ]
+}

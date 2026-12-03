@@ -288,6 +288,53 @@ TEST(ui_selection_kept_by_id) {
   ui::syncRooms();
   CHECK(ui::sel == 1); CHECK_EQ_STR(ui::roomName(ui::rooms[ui::sel]), "B");
 }
+TEST(ui_settings_groups_order_and_fit) {  // canvas "Settings": Home, Panel, Connection and system; 46 px rows, no scrolling
+  reset(true, HMode::Comfort, 21);
+  ui::screen = ui::SETTINGS;
+  drawNow();
+  const ui::Screen order[7] = {ui::S_ROOMS, ui::S_HEATER, ui::S_PRESETS, ui::S_LANG, ui::S_WEATHER, ui::S_WIFI, ui::S_ABOUT};
+  float prev = 0;
+  for (int i = 0; i < 7; i++) {
+    const ui::Rect *r = ui::hitRect(ui::A_OPEN, order[i]);
+    CHECK(r != nullptr);
+    if (!r) continue;
+    CHECK(r->y > prev); CHECK(r->h == 46); CHECK(r->y + r->h <= 480);
+    prev = r->y;
+  }
+  CHECK(!ui::hitRect(ui::A_LANG, 0));  // language is a row now, not an inline switch
+}
+TEST(ui_settings_language_subscreen) {
+  reset(true, HMode::Comfort, 21);
+  ui::fr = false; ui::langChanged = false;
+  ui::screen = ui::SETTINGS;
+  CHECK(tapHit(ui::A_OPEN, ui::S_LANG)); CHECK(ui::screen == ui::S_LANG);
+  CHECK(tapHit(ui::A_LANG, 1)); CHECK(ui::fr); CHECK(ui::langChanged);
+  CHECK(ui::screen == ui::S_LANG);
+  CHECK(tapHit(ui::A_BACK)); CHECK(ui::screen == ui::SETTINGS);
+  ui::fr = false;
+}
+TEST(ui_settings_devices_row) {
+  reset(true, HMode::Comfort, 21);
+  CHECK_EQ_STR(ui::SEN.devices, "Devices"); CHECK_EQ_STR(ui::SFR.devices, "Appareils");
+  char b[64]; uint32_t dot;
+  ui::cloudStatus = CS_OK;
+  CHECK(!ui::settingsValue(ui::S_HEATER, b, sizeof b, dot)); CHECK_EQ_STR(b, "1 heater"); CHECK(dot == ui::C_GREEN);
+  ui::cfg.link = 0;
+  CHECK(ui::settingsValue(ui::S_HEATER, b, sizeof b, dot)); CHECK_EQ_STR(b, "1 heater · no room");
+  ui::cloudStatus = CS_ERROR;
+  CHECK(ui::settingsValue(ui::S_HEATER, b, sizeof b, dot)); CHECK_EQ_STR(b, ui::connText(CS_ERROR)); CHECK(dot == ui::C_ORANGE);
+  ui::cloudStatus = CS_NONE;
+}
+TEST(ui_settings_wifi_and_lang_values) {
+  reset(true, HMode::Comfort, 21);
+  char b[64]; uint32_t dot;
+  ui::env.ssid = "Home"; ui::env.wifiConnected = true;
+  CHECK(!ui::settingsValue(ui::S_WIFI, b, sizeof b, dot)); CHECK_EQ_STR(b, "Home"); CHECK(dot == ui::C_GREEN);
+  ui::env.wifiConnected = false;
+  CHECK(ui::settingsValue(ui::S_WIFI, b, sizeof b, dot)); CHECK_EQ_STR(b, "Not connected"); CHECK(dot == ui::C_ORANGE);
+  CHECK(!ui::settingsValue(ui::S_LANG, b, sizeof b, dot)); CHECK_EQ_STR(b, "English"); CHECK(dot == 0);
+  CHECK(!ui::settingsValue(ui::S_PRESETS, b, sizeof b, dot)); CHECK_EQ_STR(b, "21.0° · 18.0°");
+}
 TEST(ui_settings_navigation) {
   reset(true, HMode::Comfort, 21);
   ui::screen = ui::SETTINGS;
@@ -617,6 +664,7 @@ int main() {
   RUN(ui_all_comfort_sends_preset); RUN(ui_away_from_eco_restores_target); RUN(ui_hold_while_dragging_dial); RUN(ui_settings_connecting); RUN(ui_dial_shows_off);
   RUN(ui_rooms_follow_settings); RUN(ui_unlinked_room_inert); RUN(ui_heater_goes_to_linked_room); RUN(ui_remove_linked_room_while_away);
   RUN(ui_selection_kept_by_id);
+  RUN(ui_settings_groups_order_and_fit); RUN(ui_settings_language_subscreen); RUN(ui_settings_devices_row); RUN(ui_settings_wifi_and_lang_values);
   RUN(ui_settings_navigation); RUN(ui_rename_room_via_keyboard); RUN(ui_rooms_add_remove); RUN(ui_presets_screen_bump);
   RUN(ui_fit_text_ellipsis); RUN(ui_test_button_disabled_without_keys); RUN(ui_link_from_heater_screen); RUN(ui_nowifi_opens_wifi_screen); RUN(ui_wifi_screen_flow); RUN(ui_select_room_marks_settings); RUN(ui_utf8_invalid_stops_at_nul); RUN(ui_wifi_offline_saved_network_pickable); RUN(ui_wifi_scan_failed_notice); RUN(ui_test_result_cleared_on_leave);
   RUN(ui_preset_ticks_and_waits); RUN(ui_heater_reply_chimes); RUN(ui_offline_reply_is_silent); RUN(ui_dial_ticks_when_finger_stops);

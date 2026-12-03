@@ -25,17 +25,20 @@ Waveshare ESP32-S3-Touch-LCD-4B (480×480 IPS, capacitive touch).
 - Room temperature shown only when a sensor is configured (Tuya heaters don't report one)
 
 ## Settings
-All settings are stored in the ESP32's NVS, so they survive a restart or power loss.
+All settings are stored in the ESP32's NVS, so they survive a restart or power loss. The list has three
+groups (Home, Panel, Connection and system); each row shows its current value, and problems (Wi-Fi
+down, Tuya cloud unreachable, heater in no room) show in orange.
 - **Rooms**: up to 8 rooms; rename them with the on-screen keyboard (accents included), add or
   remove them. Default room names are shown translated in French.
-- **Heater connection**: Tuya cloud status with a Test button, and which room the heater
+- **Devices**: Tuya cloud status with a Test button, and which room the heater
   (Radiateur Salon1) is linked to. Unlinked rooms show NOT LINKED and send nothing.
 - **Preset temperatures**: Comfort (5–29 °C), Eco and Away (5–25.5 °C); Anti-freeze is fixed at 7 °C
   by the heater. Choosing a preset sends the mode, then the preset temperature; Away uses Eco.
+- **Language**: English or French.
+- **Weather**: search a place by name and pick it from up to 5 results; choose °C or °F (see below).
 - **Wi-Fi**: scan, pick a network, type its password; if it can't connect within 15 s the panel goes
   back to the previous network. `wifi_secrets.h` is only the first-boot default.
-- **Weather**: search a place by name and pick it from up to 5 results; choose °C or °F (see below).
-- **About**: device, firmware version and a Restart button. The language toggle is on the Settings list.
+- **About**: device, firmware version and a Restart button.
 
 ## Weather
 Weather data comes from [Open-Meteo](https://open-meteo.com/): free for non-commercial use, no account

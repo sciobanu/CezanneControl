@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cezanne Control devices</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0;background:#1c1d22}
+a{color:#ededed}a:hover{color:#ffffff}
+button{font-family:inherit;cursor:pointer}
+button:disabled{cursor:default;opacity:0.35}
+a:focus-visible,button:focus-visible{outline:2px solid #60a5fa;outline-offset:2px}
+.pane{scrollbar-width:thin;scrollbar-color:#3a3c44 transparent}
+.pane::-webkit-scrollbar{width:2px}
+.pane::-webkit-scrollbar-thumb{background:#4a4c55;border-radius:1px}
+.spin{animation:spin 0.9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.spin{animation:none}}
+</style>
+</helmet>
+<div style="position: relative; width: 480px; height: 480px; box-sizing: border-box; background: #1c1d22; color: #ededed; font-family: Ubuntu, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+  <header style="height: 50px; flex: 0 0 auto; margin: 0 12px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #363941">
+    <sc-if value="{{ isTop }}" hint-placeholder-val="{{ true }}">
+      <a href="Settings.dc.html" aria-label="{{ t.backSettings }}" style="width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid #4a4c55; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; text-decoration: none">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+      </a>
+    </sc-if>
+    <sc-if value="{{ isSub }}" hint-placeholder-val="{{ false }}">
+      <button onClick="{{ back }}" aria-label="{{ t.back }}" style="width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid #4a4c55; box-sizing: border-box; background: transparent; color: #ededed; display: inline-flex; align-items: center; justify-content: center; padding: 0">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+      </button>
+    </sc-if>
+    <h1 style="flex: 1 1 auto; min-width: 0; margin: 0; font-size: 16px; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ heading }}</h1>
+    <sc-if value="{{ isTop }}" hint-placeholder-val="{{ true }}">
+      <div role="tablist" style="display: inline-flex; gap: 4px; background: #25262b; border-radius: 22px; padding: 3px">
+        <button role="tab" aria-selected="{{ tabDevSel }}" onClick="{{ showDevices }}" style="height: 38px; padding: 0 14px; border-radius: 19px; border: 0; background: {{ tabDevBg }}; color: {{ tabDevFg }}; font-size: 13px; font-weight: 500">{{ t.devices }}</button>
+        <button role="tab" aria-selected="{{ tabRoomSel }}" onClick="{{ showRooms }}" style="height: 38px; padding: 0 14px; border-radius: 19px; border: 0; background: {{ tabRoomBg }}; color: {{ tabRoomFg }}; font-size: 13px; font-weight: 500">{{ t.rooms }}</button>
+      </div>
+    </sc-if>
+  </header>
+
+  <div class="pane" style="flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 12px; box-sizing: border-box">
+
+    <sc-if value="{{ isDevices }}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="border-radius: 10px; background: #25262b; display: flex; align-items: center; gap: 12px; padding: 10px 14px">
+          <span style="width: 10px; height: 10px; border-radius: 50%; background: #22c55e; flex: 0 0 10px"></span>
+          <span style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px">
+            <span style="font-size: 15px">{{ t.tuyaCloud }}</span>
+            <span style="font-size: 12px; color: #a1a1aa">{{ cloudStatus }}</span>
+          </span>
+        </div>
+        <sc-for list="{{ deviceRows }}" as="d" hint-placeholder-count="3">
+          <button onClick="{{ d.open }}" style="min-height: 56px; border: 0; border-radius: 10px; background: #25262b; color: #ededed; display: flex; align-items: center; gap: 12px; padding: 6px 10px 6px 14px; text-align: left">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{ d.color }}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ d.icon }}"></path></svg>
+            <span style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+              <span style="font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ d.name }}</span>
+              <span style="font-size: 12px; color: #a1a1aa">{{ d.sub }}</span>
+            </span>
+            <span style="font-size: 13px; color: {{ d.roomColor }}; white-space: nowrap">{{ d.room }}</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+          </button>
+        </sc-for>
+        <button onClick="{{ openAdd }}" style="height: 44px; border: 1.5px dashed #4a4c55; border-radius: 10px; background: transparent; color: #ededed; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+          {{ t.addDevice }}
+        </button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isAdd }}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <p style="margin: 2px 2px 4px; font-size: 13px; color: #a1a1aa">{{ t.addHint }}</p>
+        <sc-if value="{{ searching }}" hint-placeholder-val="{{ false }}">
+          <div role="status" style="height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: #a1a1aa; font-size: 14px">
+            <svg class="spin" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"></path></svg>
+            {{ t.searching }}
+          </div>
+        </sc-if>
+        <sc-for list="{{ foundRows }}" as="f" hint-placeholder-count="3">
+          <div style="min-height: 56px; border-radius: 10px; background: #25262b; display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 14px">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ f.icon }}"></path></svg>
+            <span style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+              <span style="font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ f.name }}</span>
+              <span style="font-size: 12px; color: #a1a1aa">{{ f.kind }}</span>
+            </span>
+            <button onClick="{{ f.add }}" disabled="{{ f.added }}" style="height: 40px; min-width: 84px; padding: 0 14px; border-radius: 20px; border: 1.5px solid #4a4c55; background: transparent; color: #ededed; font-size: 13px">{{ f.label }}</button>
+          </div>
+        </sc-for>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isDevice }}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="border-radius: 10px; background: #25262b; display: flex; align-items: center; gap: 12px; padding: 12px 14px">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fb923c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ dev.icon }}"></path></svg>
+          <span style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+            <span style="font-size: 13px; color: #a1a1aa">{{ dev.kind }}</span>
+            <span style="font-size: 17px; font-weight: 500">{{ dev.reading }}</span>
+          </span>
+          <span style="font-size: 12px; color: #22c55e">● {{ t.online }}</span>
+        </div>
+        <h2 style="margin: 8px 2px 2px; font-size: 12px; font-weight: 500; letter-spacing: 0.08em; color: #a1a1aa">{{ t.roomH }}</h2>
+        <div role="radiogroup" aria-label="{{ t.roomH }}" style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px">
+          <sc-for list="{{ roomChoices }}" as="c" hint-placeholder-count="7">
+            <button role="radio" aria-checked="{{ c.checked }}" onClick="{{ c.pick }}" style="height: 44px; border-radius: 10px; border: {{ c.border }}; background: {{ c.bg }}; color: {{ c.fg }}; font-size: 14px; padding: 0 12px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ c.name }}</button>
+          </sc-for>
+        </div>
+        <p style="margin: 4px 2px 0; font-size: 12px; color: #a1a1aa">{{ dev.role }}</p>
+        <button onClick="{{ removeDevice }}" style="align-self: flex-start; height: 44px; margin-top: 4px; padding: 0 16px; border-radius: 22px; border: 1.5px solid #4a4c55; background: transparent; color: #f87171; font-size: 13px">{{ t.removeDevice }}</button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isRooms }}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <sc-for list="{{ roomRows }}" as="r" hint-placeholder-count="6">
+          <button onClick="{{ r.open }}" style="min-height: 56px; border: 0; border-radius: 10px; background: #25262b; color: #ededed; display: flex; align-items: center; gap: 12px; padding: 6px 10px 6px 14px; text-align: left">
+            <span style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+              <span style="font-size: 15px">{{ r.name }}</span>
+              <span style="font-size: 12px; color: {{ r.subColor }}">{{ r.sub }}</span>
+            </span>
+            <span style="font-size: 18px; font-weight: 500; color: {{ r.tempColor }}">{{ r.temp }}</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+          </button>
+        </sc-for>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isRoom }}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="border-radius: 10px; background: #25262b; padding: 10px 14px; display: flex; align-items: center; gap: 16px">
+          <span style="font-size: 28px; font-weight: 500">{{ room.temp }}</span>
+          <span style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #a1a1aa">
+            <span>{{ room.tempFrom }}</span>
+            <span>{{ room.control }}</span>
+          </span>
+          <sc-if value="{{ room.hum }}" hint-placeholder-val="{{ true }}">
+            <span style="font-size: 15px; color: #60a5fa">{{ room.hum }}</span>
+          </sc-if>
+        </div>
+        <h2 style="margin: 8px 2px 2px; font-size: 12px; font-weight: 500; letter-spacing: 0.08em; color: #a1a1aa">{{ t.inRoom }}</h2>
+        <sc-if value="{{ room.empty }}" hint-placeholder-val="{{ false }}">
+          <p style="margin: 0 2px; font-size: 13px; color: #a1a1aa">{{ t.noDevices }}</p>
+        </sc-if>
+        <sc-for list="{{ room.devices }}" as="d" hint-placeholder-count="2">
+          <div style="height: 52px; border-radius: 10px; background: #25262b; display: flex; align-items: center; gap: 12px; padding: 0 4px 0 14px">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fb923c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ d.icon }}"></path></svg>
+            <span style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+              <span style="font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ d.name }}</span>
+              <span style="font-size: 12px; color: #a1a1aa">{{ d.sub }}</span>
+            </span>
+            <button onClick="{{ d.detach }}" aria-label="{{ d.detachAria }}" style="width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: #a1a1aa; display: inline-flex; align-items: center; justify-content: center; padding: 0">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+            </button>
+          </div>
+        </sc-for>
+        <sc-if value="{{ room.canAdd }}" hint-placeholder-val="{{ true }}">
+          <h2 style="margin: 8px 2px 2px; font-size: 12px; font-weight: 500; letter-spacing: 0.08em; color: #a1a1aa">{{ t.addToRoom }}</h2>
+        </sc-if>
+        <sc-for list="{{ room.free }}" as="d" hint-placeholder-count="2">
+          <button onClick="{{ d.attach }}" style="height: 52px; border: 1.5px dashed #4a4c55; border-radius: 10px; background: transparent; color: #ededed; display: flex; align-items: center; gap: 12px; padding: 0 14px; text-align: left">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ d.icon }}"></path></svg>
+            <span style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+              <span style="font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ d.name }}</span>
+              <span style="font-size: 12px; color: #a1a1aa">{{ d.sub }}</span>
+            </span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+          </button>
+        </sc-for>
+      </div>
+    </sc-if>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"windowOpen":{"editor":"boolean","default":false,"section":"Demo","label":"Window open (Fenêtre Chambre)"},"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const get = (k) => { try { return window.localStorage.getItem(k); } catch (e) { return null; } };
+    const json = (k) => { try { return JSON.parse(get(k)); } catch (e) { return null; } };
+    const rooms = json('cezanne.rooms');
+    const devices = json('cezanne.devices');
+    this.state = {
+      lang: get('cezanne.lang') === 'fr' ? 'fr' : 'en',
+      view: 'devices', from: 'devices', devId: null, roomId: null, searching: false,
+      rooms: Array.isArray(rooms) && rooms.length ? rooms : ['Living room', 'Bedroom 1', 'Bedroom 2', 'Office', 'Kitchen', 'Bathroom'].map((n, i) => ({ id: 'r' + (i + 1), name: n })),
+      devices: Array.isArray(devices) ? devices : [{ id: 'salon1', room: 'r1' }, { id: 'th-salon', room: 'r1' }]
+    };
+    this.timers = [];
+  }
+  componentWillUnmount() { this.timers.forEach((t) => clearTimeout(t)); }
+
+  // What the Tuya account holds (sample; Radiateur Salon1 is the real heater). The type comes from the Tuya category.
+  catalog() {
+    return {
+      'salon1':    { name: 'Radiateur Salon1', type: 'heater', temp: 20.6, set: 21, mode: 'comfort', heating: true },
+      'chambre':   { name: 'Radiateur Chambre', type: 'heater', temp: 18.9, set: 18, mode: 'eco', heating: false },
+      'th-salon':  { name: 'Capteur Salon', type: 'th', temp: 20.4, hum: 47 },
+      'th-sdb':    { name: 'Capteur Salle de bain', type: 'th', temp: 22.1, hum: 63 },
+      't-bureau':  { name: 'Thermomètre Bureau', type: 'temp', temp: 19.2 },
+      'w-chambre': { name: 'Fenêtre Chambre', type: 'window', open: !!this.props.windowOpen }
+    };
+  }
+  setDevices(list) {
+    try { window.localStorage.setItem('cezanne.devices', JSON.stringify(list)); } catch (e) { /* storage unavailable */ }
+    this.setState({ devices: list });
+  }
+  attach(id, room) { this.setDevices(this.state.devices.map((d) => (d.id === id ? { id: d.id, room: room } : d))); }
+
+  renderVals() {
+    const T = {
+      en: { title: 'Devices', backSettings: 'Back to settings', back: 'Back', devices: 'Devices', rooms: 'Rooms', tuyaCloud: 'Tuya cloud', cloud: 'Connected · {n} of {m} devices added',
+            addDevice: 'Add device', addTitle: 'Add a device', addHint: 'Devices on your Tuya account. Add one, then choose its room.', searching: 'Looking for devices…', add: 'Add', added: 'Added',
+            noRoom: 'No room', heater: 'Heater', temp: 'Temperature sensor', th: 'Temperature + humidity', window: 'Window sensor', online: 'Online',
+            roomH: 'ROOM', removeDevice: 'Remove device', inRoom: 'IN THIS ROOM', addToRoom: 'ADD TO THIS ROOM', noDevices: 'No devices yet: the main screen shows -- for this room.',
+            detach: 'Take {d} out of {r}', open: 'Open', closed: 'Closed', heating: 'heating', idle: 'idle', reads: 'reads', paused: 'paused (window open)', comfort: 'Comfort', eco: 'Eco',
+            roleHeater: 'Follows the room’s target and mode. When you set the room, each of its heaters is sent the target, one after another.',
+            roleTemp: 'Shows the room’s temperature on the panel. Heaters still regulate with their own sensors.',
+            roleTh: 'Shows the room’s temperature and humidity on the panel. Heaters still regulate with their own sensors.',
+            roleWindow: 'While open, the heaters of the room are paused.',
+            fromSensor: 'From {d}', fromHeater: 'From the heater (no sensor)', noTemp: 'No temperature source',
+            drives: '{n} heater · target {t}', drivesN: '{n} heaters · target {t}', noHeater: 'No heater: shown only', windowOpen: 'Window open: heating paused',
+            summary: '{parts}', none: 'No devices', heaterS: '{n} heater', heatersS: '{n} heaters', sensorS: '{n} sensor', sensorsS: '{n} sensors' },
+      fr: { title: 'Appareils', backSettings: 'Retour aux paramètres', back: 'Retour', devices: 'Appareils', rooms: 'Pièces', tuyaCloud: 'Cloud Tuya', cloud: 'Connecté · {n} appareils ajoutés sur {m}',
+            addDevice: 'Ajouter un appareil', addTitle: 'Ajouter un appareil', addHint: 'Appareils de votre compte Tuya. Ajoutez-en un, puis choisissez sa pièce.', searching: 'Recherche des appareils…', add: 'Ajouter', added: 'Ajouté',
+            noRoom: 'Aucune pièce', heater: 'Chauffage', temp: 'Capteur de température', th: 'Température + humidité', window: 'Capteur de fenêtre', online: 'En ligne',
+            roomH: 'PIÈCE', removeDevice: 'Retirer l’appareil', inRoom: 'DANS CETTE PIÈCE', addToRoom: 'AJOUTER À CETTE PIÈCE', noDevices: 'Aucun appareil : l’écran principal affiche -- pour cette pièce.',
+            detach: 'Sortir {d} de {r}', open: 'Ouverte', closed: 'Fermée', heating: 'chauffe', idle: 'repos', reads: 'mesure', paused: 'en pause (fenêtre ouverte)', comfort: 'Confort', eco: 'Éco',
+            roleHeater: 'Suit la consigne et le mode de la pièce. Quand vous réglez la pièce, chaque chauffage reçoit la consigne, l’un après l’autre.',
+            roleTemp: 'Affiche la température de la pièce sur le panneau. Les chauffages régulent avec leur propre capteur.',
+            roleTh: 'Affiche la température et l’humidité de la pièce sur le panneau. Les chauffages régulent avec leur propre capteur.',
+            roleWindow: 'Fenêtre ouverte : les chauffages de la pièce sont en pause.',
+            fromSensor: 'Par {d}', fromHeater: 'Par le chauffage (pas de capteur)', noTemp: 'Aucune source de température',
+            drives: '{n} chauffage · consigne {t}', drivesN: '{n} chauffages · consigne {t}', noHeater: 'Pas de chauffage : affichage seul', windowOpen: 'Fenêtre ouverte : chauffage en pause',
+            summary: '{parts}', none: 'Aucun appareil', heaterS: '{n} chauffage', heatersS: '{n} chauffages', sensorS: '{n} capteur', sensorsS: '{n} capteurs' }
+    };
+    const lang = this.state.lang, t = T[lang], fr = lang === 'fr';
+    const fill = (tpl, o) => tpl.replace(/\{(\w+)\}/g, (m, k) => o[k]);
+    const ROOM_FR = { 'Living room': 'Salon', 'Bedroom 1': 'Chambre 1', 'Bedroom 2': 'Chambre 2', 'Office': 'Bureau', 'Kitchen': 'Cuisine', 'Bathroom': 'Salle de bain' };
+    const rn = (name) => (fr ? (ROOM_FR[name] || name) : name);
+    const deg = (v) => (fr ? v.toFixed(1).replace('.', ',') : v.toFixed(1)) + '°';
+    const ICON = {
+      heater: 'M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z',
+      temp: 'M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z',
+      th: 'M10 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0zM17.5 9s3 3.2 3 5.5a3 3 0 0 1-6 0c0-2.3 3-5.5 3-5.5z',
+      window: 'M5 3h14v18H5zM12 3v18M5 12h14'
+    };
+    const cat = this.catalog();
+    const rooms = this.state.rooms;
+    const roomName = (id) => { const r = rooms.find((x) => x.id === id); return r ? rn(r.name) : ''; };
+    const reading = (c) => (c.type === 'heater' ? (c.mode === 'comfort' ? t.comfort : t.eco) + ' ' + deg(c.set) + ' · ' + t.reads + ' ' + deg(c.temp) + ' · ' + (c.paused ? t.paused : c.heating ? t.heating : t.idle)
+      : c.type === 'th' ? deg(c.temp) + ' · ' + c.hum + ' %' : c.type === 'temp' ? deg(c.temp) : (c.open ? t.open : t.closed));
+    const devs = this.state.devices.filter((d) => cat[d.id]).map((d) => Object.assign({ id: d.id, room: d.room }, cat[d.id]));
+    const openRooms = devs.filter((d) => d.type === 'window' && d.open && d.room).map((d) => d.room);
+    devs.forEach((d) => { if (d.type === 'heater' && openRooms.indexOf(d.room) >= 0) { d.heating = false; d.paused = true; } });
+    const view = this.state.view;
+    const go = (o) => () => this.setState(o);
+    const top = view === 'devices' || view === 'rooms';
+
+    // What a room shows and does, from what is attached (the rules of the proposal).
+    const roomInfo = (id) => {
+      const inRoom = devs.filter((d) => d.room === id);
+      const heaters = inRoom.filter((d) => d.type === 'heater');
+      const sensor = inRoom.find((d) => d.type === 'th' || d.type === 'temp');
+      const hum = inRoom.find((d) => d.type === 'th');
+      const win = inRoom.find((d) => d.type === 'window' && d.open);
+      const src = sensor || heaters[0];
+      const nSens = inRoom.length - heaters.length;
+      const parts = [];
+      if (heaters.length) parts.push(fill(heaters.length > 1 ? t.heatersS : t.heaterS, { n: heaters.length }));
+      if (nSens) parts.push(fill(nSens > 1 ? t.sensorsS : t.sensorS, { n: nSens }));
+      return {
+        inRoom: inRoom, temp: src ? deg(src.temp) : '--',
+        tempFrom: sensor ? fill(t.fromSensor, { d: sensor.name }) : heaters.length ? t.fromHeater : t.noTemp,
+        hum: hum ? hum.hum + ' %' : '',
+        control: win ? t.windowOpen : heaters.length ? fill(heaters.length > 1 ? t.drivesN : t.drives, { n: heaters.length, t: deg(heaters[0].set) }) : t.noHeater,
+        sub: parts.length ? parts.join(' · ') : t.none
+      };
+    };
+
+    const dev = devs.find((d) => d.id === this.state.devId);
+    const roomSel = rooms.find((r) => r.id === this.state.roomId);
+    const ri = roomSel ? roomInfo(roomSel.id) : null;
+    const tab = (on) => ({ bg: on ? '#ededed' : 'transparent', fg: on ? '#1c1d22' : '#ededed' });
+    const tD = tab(view === 'devices'), tR = tab(view === 'rooms');
+    const all = Object.keys(cat);
+
+    return {
+      t: t,
+      isTop: top, isSub: !top,
+      heading: view === 'add' ? t.addTitle : view === 'device' && dev ? dev.name : view === 'room' && roomSel ? rn(roomSel.name) : '',
+      back: go({ view: this.state.from, devId: null, roomId: this.state.from === 'room' ? this.state.roomId : null }),
+      tabDevSel: view === 'devices', tabRoomSel: view === 'rooms', tabDevBg: tD.bg, tabDevFg: tD.fg, tabRoomBg: tR.bg, tabRoomFg: tR.fg,
+      showDevices: go({ view: 'devices' }), showRooms: go({ view: 'rooms' }),
+
+      isDevices: view === 'devices',
+      cloudStatus: fill(t.cloud, { n: devs.length, m: all.length }),
+      deviceRows: devs.map((d) => ({
+        name: d.name, sub: reading(d), icon: ICON[d.type], color: d.type === 'heater' ? '#fb923c' : '#a1a1aa',
+        room: d.room ? roomName(d.room) : t.noRoom, roomColor: d.room ? '#ededed' : '#fb923c',
+        open: go({ view: 'device', devId: d.id, from: 'devices' })
+      })),
+      openAdd: () => {
+        this.setState({ view: 'add', from: 'devices', searching: true });
+        this.timers.push(setTimeout(() => this.setState({ searching: false }), 1200));
+      },
+
+      isAdd: view === 'add', searching: view === 'add' && this.state.searching,
+      foundRows: this.state.searching ? [] : all.map((id) => {
+        const c = cat[id], added = this.state.devices.some((d) => d.id === id);
+        return { name: c.name, kind: t[c.type], icon: ICON[c.type], added: added, label: added ? t.added : t.add,
+                 add: () => { this.setDevices(this.state.devices.concat([{ id: id, room: null }])); this.setState({ view: 'device', devId: id, from: 'devices' }); } };
+      }),
+
+      isDevice: view === 'device' && !!dev,
+      dev: dev ? { icon: ICON[dev.type], kind: t[dev.type], reading: reading(dev),
+                   role: { heater: t.roleHeater, temp: t.roleTemp, th: t.roleTh, window: t.roleWindow }[dev.type] } : {},
+      roomChoices: dev ? rooms.map((r) => ({ id: r.id, name: rn(r.name) })).concat([{ id: null, name: t.noRoom }]).map((c) => {
+        const on = dev.room === c.id;
+        return { name: c.name, checked: on, bg: on ? '#ededed' : '#25262b', fg: on ? '#1c1d22' : '#ededed', border: on ? '0' : '1.5px solid #363941',
+                 pick: () => this.attach(dev.id, c.id) };
+      }) : [],
+      removeDevice: () => { if (dev) { this.setDevices(this.state.devices.filter((d) => d.id !== dev.id)); this.setState({ view: 'devices', devId: null }); } },
+
+      isRooms: view === 'rooms',
+      roomRows: rooms.map((r) => {
+        const i = roomInfo(r.id);
+        return { name: rn(r.name), sub: i.sub, subColor: i.inRoom.length ? '#a1a1aa' : '#fb923c', temp: i.temp, tempColor: i.temp === '--' ? '#71717a' : '#ededed',
+                 open: go({ view: 'room', roomId: r.id, from: 'rooms' }) };
+      }),
+
+      isRoom: view === 'room' && !!roomSel,
+      room: ri ? {
+        temp: ri.temp, tempFrom: ri.tempFrom, control: ri.control, hum: ri.hum, empty: !ri.inRoom.length,
+        devices: ri.inRoom.map((d) => ({ name: d.name, sub: t[d.type] + ' · ' + reading(d), icon: ICON[d.type],
+                                         detachAria: fill(t.detach, { d: d.name, r: rn(roomSel.name) }), detach: () => this.attach(d.id, null) })),
+        free: devs.filter((d) => !d.room).map((d) => ({ name: d.name, sub: t[d.type], icon: ICON[d.type], attach: () => this.attach(d.id, roomSel.id) })),
+        canAdd: devs.some((d) => !d.room)
+      } : { devices: [], free: [] }
+    };
+  }
+}
+</script>
+</body>
+</html>

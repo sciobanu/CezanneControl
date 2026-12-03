@@ -39,64 +39,67 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #60a5
   <div class="pane" style="flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 12px; box-sizing: border-box">
 
     <sc-if value="{{ isList }}" hint-placeholder-val="{{ true }}">
-      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px">
-        <li style="height: 52px; border-radius: 10px; background: #25262b; display: flex; align-items: center; gap: 12px; padding: 0 6px 0 14px">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18"></path><path d="M12 3a14 14 0 0 1 0 18"></path><path d="M12 3a14 14 0 0 0 0 18"></path></svg>
-          <span id="lang-label" style="flex: 1 1 auto; font-size: 15px">{{ t.language }}</span>
-          <div role="radiogroup" aria-labelledby="lang-label" style="display: inline-flex; gap: 4px; background: #1c1d22; border-radius: 22px; padding: 3px">
-            <button role="radio" aria-checked="{{ enChecked }}" onClick="{{ pickEn }}" style="height: 40px; padding: 0 14px; border-radius: 20px; border: 0; background: {{ enBg }}; color: {{ enFg }}; font-size: 14px; font-weight: 500">English</button>
-            <button role="radio" aria-checked="{{ frChecked }}" onClick="{{ pickFr }}" lang="fr" style="height: 40px; padding: 0 14px; border-radius: 20px; border: 0; background: {{ frBg }}; color: {{ frFg }}; font-size: 14px; font-weight: 500">Français</button>
-          </div>
-        </li>
-        <li style="display: flex">
-          <button onClick="{{ openRooms }}" style="flex: 1 1 auto; height: 52px; border: 0; border-radius: 10px; background: #25262b; color: #ededed; display: flex; align-items: center; gap: 12px; padding: 0 10px 0 14px; text-align: left">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"></path><path d="M5 10v10h14V10"></path></svg>
-            <span style="flex: 1 1 auto; font-size: 15px">{{ t.rooms }}</span>
-            <span style="font-size: 13px; color: #a1a1aa">{{ sumRooms }}</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+      <section aria-label="{{ t.grpHome }}">
+        <h2 style="margin: 4px 4px 5px; font-size: 11px; font-weight: 500; letter-spacing: 0.09em; color: #a1a1aa">{{ t.grpHome }}</h2>
+        <div style="border-radius: 10px; background: #25262b; overflow: hidden; margin-bottom: 4px">
+          <sc-for list="{{ grpHomeRows }}" as="r" hint-placeholder-count="3">
+            <button onClick="{{ r.open }}" style="width: 100%; height: 46px; border: 0; border-top: {{ r.sep }}; background: transparent; color: #ededed; display: flex; align-items: center; gap: 12px; padding: 0 10px 0 14px; text-align: left">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ r.icon }}"></path></svg>
+              <span style="flex: 1 1 auto; font-size: 15px">{{ r.label }}</span>
+              <sc-if value="{{ r.dot }}" hint-placeholder-val="{{ false }}">
+                <span style="width: 8px; height: 8px; border-radius: 50%; background: {{ r.dot }}"></span>
+              </sc-if>
+              <span style="font-size: 13px; color: {{ r.valueColor }}; white-space: nowrap; max-width: 190px; overflow: hidden; text-overflow: ellipsis">{{ r.value }}</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+            </button>
+          </sc-for>
+        </div>
+      </section>
+      <section aria-label="{{ t.grpPanel }}">
+        <h2 style="margin: 4px 4px 5px; font-size: 11px; font-weight: 500; letter-spacing: 0.09em; color: #a1a1aa">{{ t.grpPanel }}</h2>
+        <div style="border-radius: 10px; background: #25262b; overflow: hidden; margin-bottom: 4px">
+          <sc-for list="{{ grpPanelRows }}" as="r" hint-placeholder-count="3">
+            <button onClick="{{ r.open }}" style="width: 100%; height: 46px; border: 0; border-top: {{ r.sep }}; background: transparent; color: #ededed; display: flex; align-items: center; gap: 12px; padding: 0 10px 0 14px; text-align: left">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ r.icon }}"></path></svg>
+              <span style="flex: 1 1 auto; font-size: 15px">{{ r.label }}</span>
+              <sc-if value="{{ r.dot }}" hint-placeholder-val="{{ false }}">
+                <span style="width: 8px; height: 8px; border-radius: 50%; background: {{ r.dot }}"></span>
+              </sc-if>
+              <span style="font-size: 13px; color: {{ r.valueColor }}; white-space: nowrap; max-width: 190px; overflow: hidden; text-overflow: ellipsis">{{ r.value }}</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+            </button>
+          </sc-for>
+        </div>
+      </section>
+      <section aria-label="{{ t.grpSystem }}">
+        <h2 style="margin: 4px 4px 5px; font-size: 11px; font-weight: 500; letter-spacing: 0.09em; color: #a1a1aa">{{ t.grpSystem }}</h2>
+        <div style="border-radius: 10px; background: #25262b; overflow: hidden; margin-bottom: 4px">
+          <sc-for list="{{ grpSystemRows }}" as="r" hint-placeholder-count="3">
+            <button onClick="{{ r.open }}" style="width: 100%; height: 46px; border: 0; border-top: {{ r.sep }}; background: transparent; color: #ededed; display: flex; align-items: center; gap: 12px; padding: 0 10px 0 14px; text-align: left">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ r.icon }}"></path></svg>
+              <span style="flex: 1 1 auto; font-size: 15px">{{ r.label }}</span>
+              <sc-if value="{{ r.dot }}" hint-placeholder-val="{{ false }}">
+                <span style="width: 8px; height: 8px; border-radius: 50%; background: {{ r.dot }}"></span>
+              </sc-if>
+              <span style="font-size: 13px; color: {{ r.valueColor }}; white-space: nowrap; max-width: 190px; overflow: hidden; text-overflow: ellipsis">{{ r.value }}</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+            </button>
+          </sc-for>
+        </div>
+      </section>
+    </sc-if>
+
+    <sc-if value="{{ isLang }}" hint-placeholder-val="{{ false }}">
+      <div role="radiogroup" aria-label="{{ t.language }}" style="display: flex; flex-direction: column; gap: 6px">
+        <sc-for list="{{ langRows }}" as="l" hint-placeholder-count="2">
+          <button role="radio" aria-checked="{{ l.checked }}" onClick="{{ l.pick }}" lang="{{ l.code }}" style="height: 52px; border: 0; border-radius: 10px; background: #25262b; color: #ededed; display: flex; align-items: center; padding: 0 14px; text-align: left; font-size: 15px">
+            <span style="flex: 1 1 auto">{{ l.name }}</span>
+            <span style="width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid {{ l.ring }}; display: inline-flex; align-items: center; justify-content: center">
+              <span style="width: 10px; height: 10px; border-radius: 50%; background: {{ l.dot }}"></span>
+            </span>
           </button>
-        </li>
-        <li style="display: flex">
-          <button onClick="{{ openHeater }}" style="flex: 1 1 auto; height: 52px; border: 0; border-radius: 10px; background: #25262b; color: #ededed; display: flex; align-items: center; gap: 12px; padding: 0 10px 0 14px; text-align: left">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z"></path></svg>
-            <span style="flex: 1 1 auto; font-size: 15px">{{ t.heater }}</span>
-            <span style="font-size: 13px; color: #a1a1aa">{{ sumHeater }}</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
-          </button>
-        </li>
-        <li style="display: flex">
-          <button onClick="{{ openPresets }}" style="flex: 1 1 auto; height: 52px; border: 0; border-radius: 10px; background: #25262b; color: #ededed; display: flex; align-items: center; gap: 12px; padding: 0 10px 0 14px; text-align: left">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h10M18 8h2M4 16h2M10 16h10"></path><circle cx="16" cy="8" r="2"></circle><circle cx="8" cy="16" r="2"></circle></svg>
-            <span style="flex: 1 1 auto; font-size: 15px">{{ t.presets }}</span>
-            <span style="font-size: 13px; color: #a1a1aa">{{ sumPresets }}</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
-          </button>
-        </li>
-        <li style="display: flex">
-          <button onClick="{{ openWifi }}" style="flex: 1 1 auto; height: 52px; border: 0; border-radius: 10px; background: #25262b; color: #ededed; display: flex; align-items: center; gap: 12px; padding: 0 10px 0 14px; text-align: left">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 9a15 15 0 0 1 20 0"></path><path d="M5 12.5a10 10 0 0 1 14 0"></path><path d="M8.5 16a5 5 0 0 1 7 0"></path></svg>
-            <span style="flex: 1 1 auto; font-size: 15px">{{ t.wifi }}</span>
-            <span style="font-size: 13px; color: #a1a1aa">{{ wifi.ssid }}</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
-          </button>
-        </li>
-        <li style="display: flex">
-          <button onClick="{{ openWeather }}" style="flex: 1 1 auto; height: 52px; border: 0; border-radius: 10px; background: #25262b; color: #ededed; display: flex; align-items: center; gap: 12px; padding: 0 10px 0 14px; text-align: left">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3"></circle><path d="M8 2v1.5M2 8h1.5M3.8 3.8l1 1M12.2 3.8l-1 1"></path><path d="M9 20h8a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 8.3 12.5 3.8 3.8 0 0 0 9 20z"></path></svg>
-            <span style="flex: 1 1 auto; font-size: 15px">{{ t.weather }}</span>
-            <span style="font-size: 13px; color: #a1a1aa">{{ place.name }}</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
-          </button>
-        </li>
-        <li style="display: flex">
-          <button onClick="{{ openAbout }}" style="flex: 1 1 auto; height: 52px; border: 0; border-radius: 10px; background: #25262b; color: #ededed; display: flex; align-items: center; gap: 12px; padding: 0 10px 0 14px; text-align: left">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v6"></path><circle cx="12" cy="7.5" r="0.8" fill="#a1a1aa"></circle></svg>
-            <span style="flex: 1 1 auto; font-size: 15px">{{ t.about }}</span>
-            <span style="font-size: 13px; color: #a1a1aa">ESP32-S3</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
-          </button>
-        </li>
-      </ul>
+        </sc-for>
+      </div>
     </sc-if>
 
     <sc-if value="{{ isRooms }}" hint-placeholder-val="{{ false }}">
@@ -349,7 +352,7 @@ class Component extends DCLogic {
 
   renderVals() {
     const T = {
-      en: { title: 'Settings', back: 'Back to Cezanne Control', backSettings: 'Back to settings', language: 'Language', rooms: 'Rooms', heater: 'Heater connection', presets: 'Preset temperatures', wifi: 'Wi-Fi', about: 'About',
+      en: { title: 'Settings', back: 'Back to Cezanne Control', backSettings: 'Back to settings', language: 'Language', rooms: 'Rooms', heater: 'Devices', grpHome: 'HOME', grpPanel: 'PANEL', grpSystem: 'CONNECTION AND SYSTEM', oneHeater: '1 heater', heaterNoRoom: '1 heater · no room', presets: 'Preset temperatures', wifi: 'Wi-Fi', about: 'About',
             roomsN: '{n} rooms', roomName: 'Room {n} name', removeRoom: 'Remove {room}', addRoom: 'Add room', newRoom: 'Room {n}',
             tuyaCloud: 'Tuya cloud', test: 'Test', testing: 'Testing…', okStatus: 'Connected · {n} of {m} rooms linked', linkedRooms: 'HEATER PER ROOM', linked: 'Linked', notLinked: 'Not linked', linkAria: '{room}: heater {state}',
             comfort: 'Comfort', eco: 'Eco', antiFreeze: 'Anti-freeze', away: 'Away', lower: 'Lower {p}', raise: 'Raise {p}', reset: 'Reset to defaults',
@@ -358,7 +361,7 @@ class Component extends DCLogic {
             weather: 'Weather', unit: 'Temperature unit', celsius: 'Celsius', fahrenheit: 'Fahrenheit', change: 'Change', searchPlace: 'Search a place', noPlace: 'No place found for “{q}”', placeHint: 'Type a city or town; places and forecasts come from Open-Meteo.com.',
             roomNameT: 'Room name', ok: 'OK', space: 'space', shift: 'Shift', bksp: 'Delete', showPass: 'Show password',
             device: 'Device', screen: 'Screen', firmware: 'Firmware', heaters: 'Heaters', source: 'Source', restart: 'Restart panel', restarting: 'Restarting…' },
-      fr: { title: 'Paramètres', back: 'Retour à Cezanne Control', backSettings: 'Retour aux paramètres', language: 'Langue', rooms: 'Pièces', heater: 'Connexion chauffage', presets: 'Températures préréglées', wifi: 'Wi-Fi', about: 'À propos',
+      fr: { title: 'Paramètres', back: 'Retour à Cezanne Control', backSettings: 'Retour aux paramètres', language: 'Langue', rooms: 'Pièces', heater: 'Appareils', grpHome: 'MAISON', grpPanel: 'PANNEAU', grpSystem: 'CONNEXION ET SYSTÈME', oneHeater: '1 chauffage', heaterNoRoom: '1 chauffage · sans pièce', presets: 'Températures préréglées', wifi: 'Wi-Fi', about: 'À propos',
             roomsN: '{n} pièces', roomName: 'Nom de la pièce {n}', removeRoom: 'Supprimer {room}', addRoom: 'Ajouter une pièce', newRoom: 'Pièce {n}',
             tuyaCloud: 'Cloud Tuya', test: 'Tester', testing: 'Test en cours…', okStatus: 'Connecté · {n} pièces sur {m} reliées', linkedRooms: 'CHAUFFAGE PAR PIÈCE', linked: 'Relié', notLinked: 'Non relié', linkAria: '{room} : chauffage {state}',
             comfort: 'Confort', eco: 'Éco', antiFreeze: 'Hors-gel', away: 'Absent', lower: 'Baisser {p}', raise: 'Augmenter {p}', reset: 'Valeurs par défaut',
@@ -384,7 +387,7 @@ class Component extends DCLogic {
     const kb = this.state.kb;
     const linkedCount = rooms.filter((r) => this.state.linked[r.id]).length;
     const en = lang === 'en';
-    const headings = { list: t.title, rooms: t.rooms, heater: t.heater, presets: t.presets, wifi: t.wifi, weather: t.weather, about: t.about };
+    const headings = { list: t.title, lang: t.language, rooms: t.rooms, heater: t.heater, presets: t.presets, wifi: t.wifi, weather: t.weather, about: t.about };
     const setRooms = (list) => this.setShared('rooms', 'cezanne.rooms', list);
     const setWifi = (o) => this.setState({ wifi: Object.assign({}, this.state.wifi, o) });
     const PRESETS = [
@@ -399,12 +402,38 @@ class Component extends DCLogic {
     };
     const NETS = ['MyHomeWiFi', 'MyHomeWiFi-5G', 'Guest'];
 
+    const ICON = {
+      rooms: 'M3 11l9-7 9 7M5 10v10h14V10', heater: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
+      presets: 'M4 8h10M18 8h2M4 16h2M10 16h10M18 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM10 16a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
+      language: 'M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18',
+      weather: 'M8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6M9 20h8a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 8.3 12.5 3.8 3.8 0 0 0 9 20z',
+      wifi: 'M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0', about: 'M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0M12 11v6M12 7.5v.5'
+    };
+    const firsts = { rooms: 1, language: 1, wifi: 1 };
+    const row = (k, value, open, warn, dot) => ({ label: t[k], icon: ICON[k], value: value, open: open, valueColor: warn ? '#fb923c' : '#a1a1aa',
+      dot: warn && dot ? '#fb923c' : dot || '', sep: firsts[k] ? '0' : '1px solid #33353d' });
+    const noLink = !rooms.some((r) => this.state.linked[r.id]);
     return {
       t: t,
       heading: headings[view],
       isList: view === 'list', isSub: view !== 'list',
       isRooms: view === 'rooms', isHeater: view === 'heater', isPresets: view === 'presets',
-      isWifi: view === 'wifi', isWeather: view === 'weather', isAbout: view === 'about',
+      isWifi: view === 'wifi', isWeather: view === 'weather', isAbout: view === 'about', isLang: view === 'lang',
+      langRows: [['en', 'English'], ['fr', 'Français']].map((o) => ({ code: o[0], name: o[1], checked: lang === o[0] ? 'true' : 'false',
+        ring: lang === o[0] ? '#ededed' : '#4a4c55', dot: lang === o[0] ? '#ededed' : 'transparent', pick: () => this.setShared('lang', 'cezanne.lang', o[0]) })),
+      grpHomeRows: [
+        row('rooms', fill(t.roomsN, { n: rooms.length }), go('rooms')),
+        noLink ? row('heater', t.heaterNoRoom, go('heater'), true, '#22c55e') : row('heater', t.oneHeater, go('heater'), false, '#22c55e'),
+        row('presets', deg(p.comfort) + ' · ' + deg(p.eco), go('presets'))
+      ],
+      grpPanelRows: [
+        row('language', en ? 'English' : 'Français', go('lang')),
+        row('weather', this.state.place.name + ' · ' + (this.state.wunit === 'f' ? '°F' : '°C'), () => this.setState({ view: 'weather', placeResults: null }))
+      ],
+      grpSystemRows: [
+        online ? row('wifi', w.ssid, go('wifi'), false, '#22c55e') : row('wifi', t.notConnected, go('wifi'), true, '#fb923c'),
+        row('about', 'ESP32-S3', go('about'))
+      ],
       goList: go('list'), openRooms: go('rooms'), openHeater: go('heater'), openPresets: go('presets'),
       openWifi: go('wifi'), openWeather: () => this.setState({ view: 'weather', placeResults: null }), openAbout: go('about'),
 
