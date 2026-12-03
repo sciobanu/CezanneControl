@@ -103,6 +103,7 @@ void logMemory() {
                 (unsigned)ESP.getFreePsram(), (unsigned)ESP.getPsramSize(), nvsOk ? (unsigned)st.used_entries : 0, nvsOk ? (unsigned)st.total_entries : 0);
 }
 
+void saveWifi();
 void loadSettings() {
   settingsDefaults(ui::cfg, WIFI_SSID, WIFI_PASSWORD);
   decodeRooms(ui::cfg, prefs.getString("rooms", "").c_str());  // absent or malformed: the default room
@@ -120,6 +121,9 @@ void loadSettings() {
   if (prefs.isKey("wSsid")) {  // a network joined from the Wi-Fi screen; else wifi_secrets.h
     copyUtf8(ui::cfg.ssid, prefs.getString("wSsid", "").c_str(), SSID_BYTES);
     copyUtf8(ui::cfg.pass, prefs.getString("wPass", "").c_str(), PASS_BYTES);
+  } else if (ui::cfg.ssid[0]) {  // keep the wifi_secrets.h network as a setting: release builds don't have the file
+    saveWifi();
+    Serial.println("[wifi] network moved from wifi_secrets.h into the settings");
   }
   ui::syncRooms();
   loadAway();
