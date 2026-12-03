@@ -217,8 +217,8 @@ void updatesLink(uint32_t now, bool connected) {
   }
   if (ui::updInstallRequested) { ui::updInstallRequested = false; otaInstall(ui::upd.rel); Serial.printf("[ota] installing %s\n", ui::upd.rel.version); }
   if (ui::updCancelRequested) { ui::updCancelRequested = false; otaCancel(); }
-  int pct; bool ver;
-  if (otaTakeProgress(pct, ver)) ui::updateProgress(pct, ver);
+  int pct, phase;
+  if (otaTakeProgress(pct, phase)) ui::updateProgress(pct, (ui::UpdPhase)phase);
   int fail = 0, at = 0, res = otaTakeResult(fail, at);
   if (res > 0) { otaSaveInstall(); ui::updateRestarting(); restartAt = now | 1; }
   else if (res < 0) ui::updateFailed(fail == 2 ? ui::UF_CHECKSUM : fail == 3 ? ui::UF_WRITE : ui::UF_CONNECTION, at);
@@ -444,7 +444,7 @@ void loop() {
     ui::soundReq = 0;
   }
   static uint32_t lastSpin = 0;
-  bool updSpin = ui::upd.st == ui::U_CHECKING || ui::upd.st == ui::U_DOWNLOADING || ui::upd.st == ui::U_VERIFYING ||
+  bool updSpin = ui::upd.st == ui::U_CHECKING || ui::upd.st == ui::U_DOWNLOADING || ui::upd.st == ui::U_VERIFYING || ui::upd.st == ui::U_INSTALLING ||
                  ui::upd.st == ui::U_RESTARTING || ui::upd.st == ui::U_CONFIRMING;
   bool spinning = updSpin || ui::waitingShown() || (ui::screen == ui::S_WEATHER && ui::search == ui::SR_RUNNING) ||
                   (ui::screen == ui::WEATHER && !ui::wx.valid && ui::wxState == ui::WXS_LOADING);

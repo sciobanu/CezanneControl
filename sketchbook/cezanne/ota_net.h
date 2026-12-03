@@ -1,6 +1,8 @@
 // Firmware updates from GitHub (board only). A FreeRTOS task on core 0 reads the latest release and, on
-// request, downloads cezanne.bin into the spare program slot while computing its sha256; the image is
-// committed (Update.end) only when the checksum matches. The touchscreen loop never waits on it.
+// request, downloads cezanne.bin into PSRAM while computing its sha256, then writes it to the spare program
+// slot only when the checksum matches. Flash writes pause PSRAM reads, which makes the RGB panel (its frame is
+// in PSRAM) flicker: writing after the download keeps that to the few seconds of the Installing step.
+// The touchscreen loop never waits on it.
 // Logs carry no response body. Settings are in NVS, which an update never touches.
 #pragma once
 #include <Arduino.h>
@@ -9,6 +11,7 @@
 #include <HTTPClient.h>
 #include <Update.h>
 #include <SHA2Builder.h>
+#include <esp_heap_caps.h>
 #include "ota.h"
 
 namespace ota {
@@ -18,7 +21,7 @@ volatile bool checkNow = false, installNow = false, cancel = false;
 volatile bool busy = false;  // downloading or verifying
 Release want = {};           // what to install, guarded by mtx
 Release found = {}; bool foundOk = false, foundNew = false;  // the check answer, guarded by mtx
-volatile int pct = 0; volatile bool verifying = false; volatile bool progressNew = false;
+volatile int pct = 0; volatile uint8_t phase = 0; volatile bool progressNew = false;  // phase: 0 download, 1 checksum, 2 write
 volatile Res result = OR_NONE; volatile int resultPct = 0;
 
 void begin(HTTPClient &http, NetworkClientSecure &tls, const char *url) {
@@ -47,7 +50,13 @@ bool readLatest(Release &r) {
   return ok;
 }
 
+void progress(uint8_t ph, int p) {
+  if (ph != phase || p != pct) { phase = ph; pct = p; progressNew = true; }
+}
+
 Res download(const Release &r) {
+  uint8_t *img = (uint8_t *)heap_caps_malloc(r.size, MALLOC_CAP_SPIRAM);
+  if (!img) { Serial.printf("[ota] no memory for %u bytes\n", (unsigned)r.size); return OR_WRITE; }
   NetworkClientSecure tls;
   tls.useBuiltinCACertBundle();
   HTTPClient http;
@@ -55,11 +64,9 @@ Res download(const Release &r) {
   int code = http.GET();
   int len = http.getSize();
   Serial.printf("[ota] GET %s -> http %d, %d bytes\n", r.version, code, len);
-  if (code != 200 || (len > 0 && (uint32_t)len != r.size)) { http.end(); return OR_CONNECTION; }
-  if (!Update.begin(r.size, U_FLASH)) { Serial.printf("[ota] begin failed: %s\n", Update.errorString()); http.end(); return OR_WRITE; }
+  if (code != 200 || (len > 0 && (uint32_t)len != r.size)) { http.end(); free(img); return OR_CONNECTION; }
   SHA256Builder sha;
   sha.begin();
-  static uint8_t buf[4096];
   NetworkClient *s = http.getStreamPtr();
   uint32_t got = 0, lastData = millis();
   Res res = OR_OK;
@@ -71,27 +78,40 @@ Res download(const Release &r) {
       vTaskDelay(pdMS_TO_TICKS(5));
       continue;
     }
-    int n = s->readBytes(buf, avail < sizeof buf ? avail : sizeof buf);
+    size_t want = r.size - got;
+    if (avail < want) want = avail;
+    if (want > 4096) want = 4096;
+    int n = s->readBytes(img + got, want);
     if (n <= 0) continue;
     lastData = millis();
-    sha.add(buf, n);
-    if (Update.write(buf, n) != (size_t)n) { res = OR_WRITE; break; }
+    sha.add(img + got, n);
     got += n;
-    int p = (int)((uint64_t)got * 100 / r.size);
-    if (p != pct) { pct = p; progressNew = true; }
+    progress(0, (int)((uint64_t)got * 100 / r.size));
   }
   http.end();
   resultPct = pct;
-  if (res != OR_OK) { Update.abort(); return res; }
-  verifying = true; progressNew = true;
+  if (res != OR_OK) { free(img); return res; }
+  progress(1, 100);
   uint8_t d[32];
   sha.calculate();
   sha.getBytes(d);
   char hex[65];
   for (int i = 0; i < 32; i++) sprintf(hex + i * 2, "%02x", d[i]);
-  if (strcmp(hex, r.sha)) { Serial.println("[ota] checksum mismatch: not installed"); Update.abort(); return OR_CHECKSUM; }
+  if (strcmp(hex, r.sha)) { Serial.println("[ota] checksum mismatch: not installed"); free(img); return OR_CHECKSUM; }
+  // only now is flash touched
+  uint32_t t0 = millis();
+  progress(2, 0);
+  if (!Update.begin(r.size, U_FLASH)) { Serial.printf("[ota] begin failed: %s\n", Update.errorString()); free(img); return OR_WRITE; }
+  for (uint32_t off = 0; off < r.size;) {
+    size_t n = r.size - off > 16384 ? 16384 : r.size - off;
+    if (Update.write(img + off, n) != n) { res = OR_WRITE; break; }
+    off += n;
+    progress(2, (int)((uint64_t)off * 100 / r.size));
+  }
+  free(img);
+  if (res != OR_OK) { Serial.printf("[ota] write failed: %s\n", Update.errorString()); Update.abort(); return res; }
   if (!Update.end()) { Serial.printf("[ota] end failed: %s\n", Update.errorString()); return OR_WRITE; }
-  Serial.printf("[ota] %s written and checked; boots next\n", r.version);
+  Serial.printf("[ota] %s checked and written in %u ms; boots next\n", r.version, (unsigned)(millis() - t0));
   return OR_OK;
 }
 
@@ -117,7 +137,7 @@ void taskFn(void *) {
       xSemaphoreTake(mtx, portMAX_DELAY);
       r = want;
       xSemaphoreGive(mtx);
-      cancel = false; pct = 0; verifying = false; busy = true;
+      cancel = false; pct = 0; phase = 0; busy = true;
       Res res = download(r);
       busy = false;
       if (res != OR_NONE) result = res;  // a cancel answers nothing: the screen is already back
@@ -148,9 +168,10 @@ bool otaTakeCheck(Release &r, bool &ok) {
   xSemaphoreGive(ota::mtx);
   return fresh;
 }
-bool otaTakeProgress(int &pct, bool &verifying) {
+// phase: 0 downloading, 1 checking the checksum, 2 writing to flash.
+bool otaTakeProgress(int &pct, int &phase) {
   if (!ota::progressNew) return false;
-  ota::progressNew = false; pct = ota::pct; verifying = ota::verifying;
+  ota::progressNew = false; pct = ota::pct; phase = ota::phase;
   return true;
 }
 // Outcome of an install: 1 written (restart to run it), -1 failed (fail = 1 connection, 2 checksum, 3 write).

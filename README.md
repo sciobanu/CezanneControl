@@ -56,8 +56,9 @@ down, Tuya cloud unreachable, heater in no room) show in orange.
   back to the previous network. `wifi_secrets.h` is only the first-boot default.
 - **About**: device, firmware version and a Restart button, plus **Firmware updates**: the panel looks for
   a newer GitHub Release 2 min after it is online and then once a day (or on **Check now**), shows its
-  version, size, date and notes, and **Install** downloads it into the spare program slot with a progress
-  bar (Cancel possible). The image is installed only if its sha256 matches; the panel then restarts
+  version, size, date and notes, and **Install** downloads it into memory with a progress bar (Cancel
+  possible), checks its sha256, and only then writes it to the spare program slot (Installing: a few seconds,
+  the screen may flicker because flash writes pause the memory the screen is drawn from); the panel then restarts
   (a "do not power off" page) and confirms the new version once Wi-Fi is up. If the new version cannot
   start, the panel goes back to the previous one and says so. Settings are never touched by an update.
 
@@ -113,8 +114,8 @@ The tasks share data only through small mutex-guarded hand-over functions (`clou
 `cloudSubmit` / `cloudTake`, `cloudListNow` / `cloudTakeList`, `cloudPause`, `cloudSetAccount`, `wxSearch` /
 `wxTakeSearch`, `wxSetPlace` / `wxTake`, `otaCheck` / `otaTakeCheck`, `otaInstall` / `otaTakeProgress` /
 `otaTakeResult`).
-- **`ota` task (core 0)**: reads the latest GitHub Release and, on request, streams `cezanne.bin` into the
-  spare program slot while computing its sha256. Tuya requests pause while it downloads.
+- **`ota` task (core 0)**: reads the latest GitHub Release and, on request, downloads `cezanne.bin` into PSRAM
+  while computing its sha256, then writes it to the spare program slot if it matches. Tuya requests pause while it downloads.
 
 **Pure code and board code.** Everything that decides something is plain C++ with no Arduino
 dependency, so it builds and is tested on a PC:

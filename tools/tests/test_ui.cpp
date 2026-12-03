@@ -450,7 +450,7 @@ TEST(ui_about_update_flow) {
   CHECK(!ui::settingsValue(ui::S_ABOUT, b, sizeof b, dot)); CHECK_EQ_STR(b, "99.0 available"); CHECK(dot != 0);
   CHECK(tapHit(ui::A_UPD_INSTALL)); CHECK(ui::updInstallRequested); CHECK(ui::upd.st == ui::U_DOWNLOADING);
   CHECK(!hasHit(ui::A_BACK));  // no leaving About while installing
-  ui::updateProgress(42, false); CHECK(ui::upd.pct == 42);
+  ui::updateProgress(42, ui::UP_DOWNLOAD); CHECK(ui::upd.pct == 42);
   CHECK(tapHit(ui::A_UPD_CANCEL)); CHECK(ui::updCancelRequested); CHECK(ui::upd.st == ui::U_AVAILABLE);
   ui::updCancelRequested = false;
   CHECK(tapHit(ui::A_UPD_INSTALL));
@@ -460,7 +460,14 @@ TEST(ui_about_update_flow) {
   CHECK(tapHit(ui::A_UPD_RETRY)); CHECK(ui::updInstallRequested); CHECK(ui::upd.st == ui::U_DOWNLOADING);
   ui::updateFailed(ui::UF_CHECKSUM, 100);
   CHECK(tapHit(ui::A_UPD_CLOSE)); CHECK(ui::upd.st == ui::U_AVAILABLE);
-  ui::updateProgress(100, true); ui::upd.st = ui::U_DOWNLOADING;
+  // download into memory, checksum, then write to flash: no Cancel and no Back while installing
+  ui::upd.st = ui::U_DOWNLOADING;
+  ui::updateProgress(100, ui::UP_VERIFY); CHECK(ui::upd.st == ui::U_VERIFYING);
+  ui::updateProgress(30, ui::UP_INSTALL); CHECK(ui::upd.st == ui::U_INSTALLING); CHECK(ui::upd.pct == 30);
+  CHECK(ui::updBusy());
+  drawNow(); CHECK(!hasHit(ui::A_UPD_CANCEL)); CHECK(!hasHit(ui::A_BACK));
+  ui::updateProgress(60, ui::UP_DOWNLOAD); CHECK(ui::upd.st == ui::U_INSTALLING);  // never goes back a phase
+  ui::upd.st = ui::U_DOWNLOADING;
   ui::updateRestarting(); CHECK(ui::upd.st == ui::U_RESTARTING);
   drawNow(); CHECK(ui::nhits == 0);  // the restart page takes no touch
   // up to date

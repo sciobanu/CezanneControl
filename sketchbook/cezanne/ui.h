@@ -128,7 +128,7 @@ inline const Lang &L() { return fr ? FR : EN; }
 struct ULang {
   const char *tuya, *notSet, *notSetSub, *dc, *accessId, *secret, *tapToEnter, *tuyaHint1, *tuyaHint2, *setupTitle, *setupBody, *setup;
   const char *updates, *check, *checking, *latest, *installed, *never, *lastChecked, *checkFailed, *available, *availShort, *install;
-  const char *kept, *downloading, *verifying, *noPower, *dlHint, *verHint, *installing, *restartSub;
+  const char *kept, *downloading, *verifying, *noPower, *dlHint, *verHint, *installing, *restartSub, *writing, *writeHint;
   const char *failTitle, *failConn, *failSum, *failWrite, *nothingChanged, *close, *backTitle, *backBody;
   const char *confirming, *confirmSub, *doneTitle, *doneSub, *doneKept, *today, *ok;
 };
@@ -143,8 +143,9 @@ const ULang UEN = {"Tuya account", "Not set", "Enter the keys of your Tuya cloud
   "Version %s installed", "Not checked yet", "Last checked: %s", "Couldn't reach GitHub", "Version %s is available", "%s available", "Install",
   "Rooms, heaters, presets, Wi-Fi and the Tuya account are kept.", "Downloading %s", "Checking the file…",
   "Do not power off or unplug the panel", "The heaters keep their settings. Panel polling pauses until the restart.",
-  "The file matched its checksum. Restarting…", "Installing Cezanne Control %s…",
+  "Nothing is written until the file matches its checksum.", "Installing Cezanne Control %s…",
   "If the new version does not start and reconnect, the panel goes back to the previous one by itself.",
+  "Installing %s", "Writing it to the panel's memory. The screen may flicker for a few seconds.",
   "Version %s could not be installed", "The connection dropped at %d %%.", "The file did not match its checksum.",
   "The panel could not write the update.", "Nothing was changed: the panel still runs %s.", "Close",
   "Version %s did not start correctly",
@@ -164,8 +165,9 @@ const ULang UFR = {"Compte Tuya", "Non configuré", "Saisissez les clés de votr
   "Pièces, chauffages, préréglages, Wi-Fi et compte Tuya sont conservés.", "Téléchargement de %s", "Vérification du fichier…",
   "N’éteignez pas et ne débranchez pas le panneau",
   "Les chauffages gardent leurs réglages. Le panneau ne les interroge plus jusqu’au redémarrage.",
-  "Le fichier correspond à sa somme de contrôle. Redémarrage…", "Installation de Cezanne Control %s…",
+  "Rien n’est écrit tant que le fichier ne correspond pas à sa somme de contrôle.", "Installation de Cezanne Control %s…",
   "Si la nouvelle version ne démarre pas et ne se reconnecte pas, le panneau revient seul à la précédente.",
+  "Installation de %s", "Écriture dans la mémoire du panneau. L’écran peut scintiller quelques secondes.",
   "La version %s n’a pas pu être installée", "La connexion a été coupée à %d %%.", "Le fichier ne correspondait pas à sa somme de contrôle.",
   "Le panneau n’a pas pu écrire la mise à jour.", "Rien n’a changé : le panneau utilise toujours %s.", "Fermer",
   "La version %s n’a pas démarré correctement",
@@ -885,13 +887,13 @@ void accountList(const Found *f, int n) {  // n < 0: the cloud could not be reac
   else { nfound = n > MAX_DEVS ? MAX_DEVS : n; for (int i = 0; i < nfound; i++) found[i] = f[i]; addState = AD_DONE; }
   dirty = true;
 }
-const char *FW_VERSION = "1.3";
+const char *FW_VERSION = "1.4";
 float pane = 0, paneMax = 0;  // scroll of the current settings sub-screen
 
 
 // Settings › About › firmware updates. The platform checks GitHub (updCheckRequested), downloads and installs
 // (updInstallRequested / updCancelRequested) and answers with the update*() calls below.
-enum UpdState : uint8_t { U_IDLE, U_CHECKING, U_AVAILABLE, U_DOWNLOADING, U_VERIFYING, U_RESTARTING, U_CONFIRMING, U_DONE,
+enum UpdState : uint8_t { U_IDLE, U_CHECKING, U_AVAILABLE, U_DOWNLOADING, U_VERIFYING, U_INSTALLING, U_RESTARTING, U_CONFIRMING, U_DONE,
                           U_FAILED, U_WENT_BACK };
 enum UpdFail : uint8_t { UF_NONE, UF_CONNECTION, UF_CHECKSUM, UF_WRITE };
 struct UpdUi {
@@ -904,7 +906,9 @@ struct UpdUi {
 };
 UpdUi upd;
 bool updCheckRequested = false, updInstallRequested = false, updCancelRequested = false;
-inline bool updBusy() { return upd.st == U_DOWNLOADING || upd.st == U_VERIFYING || upd.st == U_RESTARTING; }
+inline bool updBusy() { return upd.st == U_DOWNLOADING || upd.st == U_VERIFYING || upd.st == U_INSTALLING || upd.st == U_RESTARTING; }
+// Install phases, in order: download into memory, checksum, write to flash.
+enum UpdPhase : uint8_t { UP_DOWNLOAD, UP_VERIFY, UP_INSTALL };
 
 void updateChecked(const Release *r, time_t at) {  // r null: GitHub could not be read
   upd.checkFailed = !r;
@@ -912,9 +916,11 @@ void updateChecked(const Release *r, time_t at) {  // r null: GitHub could not b
   if (upd.st == U_CHECKING || upd.st == U_IDLE || upd.st == U_AVAILABLE) upd.st = upd.newer ? U_AVAILABLE : U_IDLE;
   dirty = true;
 }
-void updateProgress(int pct, bool verifying) {
-  if (upd.st != U_DOWNLOADING && upd.st != U_VERIFYING) return;
-  upd.pct = pct; upd.st = verifying ? U_VERIFYING : U_DOWNLOADING; dirty = true;
+void updateProgress(int pct, UpdPhase ph) {
+  if (upd.st != U_DOWNLOADING && upd.st != U_VERIFYING && upd.st != U_INSTALLING) return;
+  UpdState st = ph == UP_INSTALL ? U_INSTALLING : ph == UP_VERIFY ? U_VERIFYING : U_DOWNLOADING;
+  if (st < upd.st) return;  // a late report of an earlier phase
+  upd.pct = pct; upd.st = st; dirty = true;
 }
 void updateFailed(UpdFail f, int pct) { upd.fail = f; upd.pct = pct; upd.st = U_FAILED; dirty = true; }
 void updateRestarting() { upd.st = U_RESTARTING; dirty = true; }
@@ -1480,9 +1486,10 @@ float updCard(float y, bool draw) {
       }
       return y + h;
     }
-    case U_DOWNLOADING: case U_VERIFYING: {
-      bool ver = upd.st == U_VERIFYING;
-      if (ver) snprintf(t, sizeof t, "%s", U().verifying); else snprintf(t, sizeof t, U().downloading, upd.rel.version);
+    case U_DOWNLOADING: case U_VERIFYING: case U_INSTALLING: {
+      bool ver = upd.st != U_DOWNLOADING;  // past the download: no Cancel
+      if (upd.st == U_VERIFYING) snprintf(t, sizeof t, "%s", U().verifying);
+      else snprintf(t, sizeof t, upd.st == U_INSTALLING ? U().writing : U().downloading, upd.rel.version);
       snprintf(v, sizeof v, "%d %%", upd.pct);
       if (draw) {
         spinner(X + 7, y + 11, 15, env.now);
@@ -1496,7 +1503,7 @@ float updCard(float y, bool draw) {
         text(F_M13, X + 42, midBase(y + 67, 13), U().noPower, C_TEXT);
       }
       y += 46 + 42 + 10;
-      const char *hint = ver ? U().verHint : U().dlHint;
+      const char *hint = upd.st == U_INSTALLING ? U().writeHint : ver ? U().verHint : U().dlHint;
       float bw = 32 + textW(F_R13, S().cancel), tw = W - bw - 12;
       float kh = para(F_R12, 12, X, y, tw, hint, C_LABEL, false) - y, h = kh > 44 ? kh : 44;
       if (draw) {
