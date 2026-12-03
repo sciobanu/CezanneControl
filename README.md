@@ -16,6 +16,8 @@ Waveshare ESP32-S3-Touch-LCD-4B (480×480 IPS, capacitive touch).
   (30,000 API calls/month)
 - The touchscreen never blocks: HTTPS runs in a FreeRTOS task on the second core, with
   optimistic UI updates and a debounced command queue
+- Command feedback on the board's speaker: a short tick when a command is sent, a double chime when the
+  heater replies; meanwhile the requested temperature shows in grey with a spinner and UPDATING…
 - Offline handling: Wi-Fi loss screen with auto-retry; unreachable heater shown as OFFLINE
 - Room temperature shown only when a sensor is configured (Tuya heaters don't report one)
 
@@ -37,6 +39,8 @@ All settings are stored in the ESP32's NVS, so they survive a restart or power l
 - `heater.h`: Tuya data-point mapping, device parsing, command queue, poll schedule
 - `tuya_sign.h`: self-contained SHA-256 / HMAC-SHA256 request signing
 - `tuya_cloud.h`: board-only cloud task (TLS with the core's CA bundle)
+- `chime.h` / `sound.h`: feedback sounds synthesized at 16 kHz and streamed to the ES8311 codec
+  (`es8311.c/.h`: Espressif's driver, Apache-2.0, as shipped in Waveshare's examples)
 - Host tests with g++ (`tools/run_tests.sh`); a PC tool for test requests (`tuya/tuya_cli.py`)
 
 ## Stack

@@ -81,6 +81,14 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #60a5
           </button>
         </li>
         <li style="display: flex">
+          <button onClick="{{ openWeather }}" style="flex: 1 1 auto; height: 52px; border: 0; border-radius: 10px; background: #25262b; color: #ededed; display: flex; align-items: center; gap: 12px; padding: 0 10px 0 14px; text-align: left">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3"></circle><path d="M8 2v1.5M2 8h1.5M3.8 3.8l1 1M12.2 3.8l-1 1"></path><path d="M9 20h8a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 8.3 12.5 3.8 3.8 0 0 0 9 20z"></path></svg>
+            <span style="flex: 1 1 auto; font-size: 15px">{{ t.weather }}</span>
+            <span style="font-size: 13px; color: #a1a1aa">{{ place.name }}</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+          </button>
+        </li>
+        <li style="display: flex">
           <button onClick="{{ openAbout }}" style="flex: 1 1 auto; height: 52px; border: 0; border-radius: 10px; background: #25262b; color: #ededed; display: flex; align-items: center; gap: 12px; padding: 0 10px 0 14px; text-align: left">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v6"></path><circle cx="12" cy="7.5" r="0.8" fill="#a1a1aa"></circle></svg>
             <span style="flex: 1 1 auto; font-size: 15px">{{ t.about }}</span>
@@ -178,6 +186,37 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #60a5
       </div>
     </sc-if>
 
+    <sc-if value="{{ isWeather }}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="border-radius: 10px; background: #25262b; display: flex; align-items: center; gap: 12px; padding: 10px 6px 10px 14px">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"></path><circle cx="12" cy="9.5" r="2.5"></circle></svg>
+          <span style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+            <span style="font-size: 15px">{{ place.name }}</span>
+            <span style="font-size: 12px; color: #a1a1aa">{{ placeSub }}</span>
+          </span>
+          <button onClick="{{ searchPlace }}" style="height: 40px; padding: 0 14px; border-radius: 20px; border: 1.5px solid #4a4c55; background: transparent; color: #ededed; font-size: 13px">{{ t.change }}</button>
+        </div>
+        <sc-if value="{{ placeNotice }}" hint-placeholder-val="{{ false }}">
+          <p role="status" style="margin: 0 2px; font-size: 13px; color: #fb923c">{{ placeNotice }}</p>
+        </sc-if>
+        <sc-for list="{{ placeResults }}" as="pl" hint-placeholder-count="0">
+          <button onClick="{{ pl.pick }}" style="height: 52px; border: 0; border-radius: 10px; background: #25262b; color: #ededed; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; padding: 0 14px; text-align: left">
+            <span style="font-size: 15px">{{ pl.name }}</span>
+            <span style="font-size: 12px; color: #a1a1aa">{{ pl.sub }}</span>
+          </button>
+        </sc-for>
+        <p style="margin: 4px 2px 0; font-size: 12px; color: #a1a1aa">{{ t.placeHint }}</p>
+        <div style="margin-top: 6px; height: 52px; border-radius: 10px; background: #25262b; display: flex; align-items: center; gap: 12px; padding: 0 6px 0 14px">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"></path></svg>
+          <span id="unit-label" style="flex: 1 1 auto; font-size: 15px">{{ t.unit }}</span>
+          <div role="radiogroup" aria-labelledby="unit-label" style="display: inline-flex; gap: 4px; background: #1c1d22; border-radius: 22px; padding: 3px">
+            <button role="radio" aria-checked="{{ cChecked }}" aria-label="{{ t.celsius }}" onClick="{{ pickC }}" style="height: 40px; min-width: 56px; padding: 0 14px; border-radius: 20px; border: 0; background: {{ cBg }}; color: {{ cFg }}; font-size: 14px; font-weight: 500">°C</button>
+            <button role="radio" aria-checked="{{ fChecked }}" aria-label="{{ t.fahrenheit }}" onClick="{{ pickF }}" style="height: 40px; min-width: 56px; padding: 0 14px; border-radius: 20px; border: 0; background: {{ fBg }}; color: {{ fFg }}; font-size: 14px; font-weight: 500">°F</button>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
     <sc-if value="{{ isAbout }}" hint-placeholder-val="{{ false }}">
       <div style="display: flex; flex-direction: column; gap: 6px">
         <dl style="margin: 0; border-radius: 10px; background: #25262b; padding: 4px 14px; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 16px">
@@ -262,6 +301,9 @@ class Component extends DCLogic {
       heater: 'ok',
       wifi: { ssid: get('cezanne.wifi') || 'MyHomeWiFi', scanning: false, found: null, connecting: null, failed: null, scanFailed: false, joined: false },
       kb: null,
+      place: (() => { const v = json('cezanne.weather'); return v && v.name ? v : { name: 'Paris', region: 'Île-de-France', country: 'France' }; })(),
+      placeResults: null, placeQuery: '',
+      wunit: get('cezanne.wunit') === 'f' ? 'f' : 'c',
       restarting: false
     };
     this.timers = [];
@@ -313,6 +355,7 @@ class Component extends DCLogic {
             comfort: 'Comfort', eco: 'Eco', antiFreeze: 'Anti-freeze', away: 'Away', lower: 'Lower {p}', raise: 'Raise {p}', reset: 'Reset to defaults',
             connected: 'Connected · signal strong', connecting: 'Connecting…', scan: 'Scan', scanning: 'Scanning…', password: 'Password for {ssid}', cancel: 'Cancel', connect: 'Connect', current: 'Connected', secured: 'Secured', open: 'Open',
             notConnected: 'Not connected', couldnt: 'Couldn\'t connect to {ssid}', scanFailed: 'Scan failed', fixed: 'fixed', presetHint: 'Applied the next time you choose a preset.',
+            weather: 'Weather', unit: 'Temperature unit', celsius: 'Celsius', fahrenheit: 'Fahrenheit', change: 'Change', searchPlace: 'Search a place', noPlace: 'No place found for “{q}”', placeHint: 'Type a city or town; places and forecasts come from Open-Meteo.com.',
             roomNameT: 'Room name', ok: 'OK', space: 'space', shift: 'Shift', bksp: 'Delete', showPass: 'Show password',
             device: 'Device', screen: 'Screen', firmware: 'Firmware', heaters: 'Heaters', source: 'Source', restart: 'Restart panel', restarting: 'Restarting…' },
       fr: { title: 'Paramètres', back: 'Retour à Cezanne Control', backSettings: 'Retour aux paramètres', language: 'Langue', rooms: 'Pièces', heater: 'Connexion chauffage', presets: 'Températures préréglées', wifi: 'Wi-Fi', about: 'À propos',
@@ -321,6 +364,7 @@ class Component extends DCLogic {
             comfort: 'Confort', eco: 'Éco', antiFreeze: 'Hors-gel', away: 'Absent', lower: 'Baisser {p}', raise: 'Augmenter {p}', reset: 'Valeurs par défaut',
             connected: 'Connecté · signal fort', connecting: 'Connexion…', scan: 'Chercher', scanning: 'Recherche…', password: 'Mot de passe pour {ssid}', cancel: 'Annuler', connect: 'Connecter', current: 'Connecté', secured: 'Sécurisé', open: 'Ouvert',
             notConnected: 'Non connecté', couldnt: 'Connexion impossible à {ssid}', scanFailed: 'Échec de la recherche', fixed: 'fixe', presetHint: 'Appliqué au prochain choix de préréglage.',
+            weather: 'Météo', unit: 'Unité de température', celsius: 'Celsius', fahrenheit: 'Fahrenheit', change: 'Changer', searchPlace: 'Chercher un lieu', noPlace: 'Aucun lieu trouvé pour « {q} »', placeHint: 'Tapez une ville ; lieux et prévisions viennent d’Open-Meteo.com.',
             roomNameT: 'Nom de la pièce', ok: 'OK', space: 'espace', shift: 'Majuscule', bksp: 'Effacer', showPass: 'Afficher le mot de passe',
             device: 'Appareil', screen: 'Écran', firmware: 'Logiciel', heaters: 'Chauffages', source: 'Code source', restart: 'Redémarrer', restarting: 'Redémarrage…' }
     };
@@ -340,7 +384,7 @@ class Component extends DCLogic {
     const kb = this.state.kb;
     const linkedCount = rooms.filter((r) => this.state.linked[r.id]).length;
     const en = lang === 'en';
-    const headings = { list: t.title, rooms: t.rooms, heater: t.heater, presets: t.presets, wifi: t.wifi, about: t.about };
+    const headings = { list: t.title, rooms: t.rooms, heater: t.heater, presets: t.presets, wifi: t.wifi, weather: t.weather, about: t.about };
     const setRooms = (list) => this.setShared('rooms', 'cezanne.rooms', list);
     const setWifi = (o) => this.setState({ wifi: Object.assign({}, this.state.wifi, o) });
     const PRESETS = [
@@ -360,14 +404,19 @@ class Component extends DCLogic {
       heading: headings[view],
       isList: view === 'list', isSub: view !== 'list',
       isRooms: view === 'rooms', isHeater: view === 'heater', isPresets: view === 'presets',
-      isWifi: view === 'wifi', isAbout: view === 'about',
+      isWifi: view === 'wifi', isWeather: view === 'weather', isAbout: view === 'about',
       goList: go('list'), openRooms: go('rooms'), openHeater: go('heater'), openPresets: go('presets'),
-      openWifi: go('wifi'), openAbout: go('about'),
+      openWifi: go('wifi'), openWeather: () => this.setState({ view: 'weather', placeResults: null }), openAbout: go('about'),
 
       enChecked: en ? 'true' : 'false', frChecked: en ? 'false' : 'true',
       enBg: en ? '#ededed' : 'transparent', enFg: en ? '#1c1d22' : '#a1a1aa',
       frBg: en ? 'transparent' : '#ededed', frFg: en ? '#a1a1aa' : '#1c1d22',
       pickEn: () => this.setShared('lang', 'cezanne.lang', 'en'),
+      cChecked: this.state.wunit === 'f' ? 'false' : 'true', fChecked: this.state.wunit === 'f' ? 'true' : 'false',
+      cBg: this.state.wunit === 'f' ? 'transparent' : '#ededed', cFg: this.state.wunit === 'f' ? '#a1a1aa' : '#1c1d22',
+      fBg: this.state.wunit === 'f' ? '#ededed' : 'transparent', fFg: this.state.wunit === 'f' ? '#1c1d22' : '#a1a1aa',
+      pickC: () => this.setShared('wunit', 'cezanne.wunit', 'c'),
+      pickF: () => this.setShared('wunit', 'cezanne.wunit', 'f'),
       pickFr: () => this.setShared('lang', 'cezanne.lang', 'fr'),
 
       sumRooms: fill(t.roomsN, { n: rooms.length }),
@@ -455,16 +504,43 @@ class Component extends DCLogic {
           // untouched: keep the stored name (a translated default label is not saved as the name)
           if (kb.buf !== kb.init && kb.buf.trim()) setRooms(this.state.rooms.map((x) => (x.id === kb.roomId ? { id: x.id, name: kb.buf } : x)));
           this.setState({ kb: null });
+        } else if (kb.kind === 'city') {
+          this.setState({ kb: null, placeQuery: kb.buf.trim(), placeResults: this.findPlaces(kb.buf) });
         } else {
           this.setState({ kb: null });
           this.connectTo(kb.roomId);
         }
       },
 
+      place: this.state.place,
+      placeSub: [this.state.place.region, this.state.place.country].filter(Boolean).join(', '),
+      searchPlace: () => this.openKb('city', t.searchPlace, '', 40),
+      placeNotice: this.state.placeResults && !this.state.placeResults.length ? fill(t.noPlace, { q: this.state.placeQuery }) : '',
+      placeResults: (this.state.placeResults || []).map((pl) => ({
+        name: pl.name, sub: [pl.region, pl.country].filter(Boolean).join(', '),
+        pick: () => { this.save('cezanne.weather', pl); this.setState({ place: pl, placeResults: null }); }
+      })),
+
       restarting: this.state.restarting,
       restartLabel: this.state.restarting ? t.restarting : t.restart,
       restart: () => { this.setState({ restarting: true }); this.later(2000, () => this.setState({ restarting: false, view: 'list' })); }
     };
+  }
+
+  // Sample of what Open-Meteo's geocoding search returns (the board queries it with the typed name).
+  findPlaces(q) {
+    const norm = (x) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const PLACES = [
+      ['Paris', 'Île-de-France', 'France'], ['Paris', 'Texas', 'United States'], ['Lyon', 'Auvergne-Rhône-Alpes', 'France'],
+      ['Marseille', 'Provence-Alpes-Côte d’Azur', 'France'], ['Toulouse', 'Occitanie', 'France'], ['Nice', 'Provence-Alpes-Côte d’Azur', 'France'],
+      ['Nantes', 'Pays de la Loire', 'France'], ['Montpellier', 'Occitanie', 'France'], ['Strasbourg', 'Grand Est', 'France'],
+      ['Bordeaux', 'Nouvelle-Aquitaine', 'France'], ['Lille', 'Hauts-de-France', 'France'], ['Rennes', 'Bretagne', 'France'],
+      ['Grenoble', 'Auvergne-Rhône-Alpes', 'France'], ['Annecy', 'Auvergne-Rhône-Alpes', 'France'], ['Bucharest', 'Bucureşti', 'Romania'],
+      ['Cluj-Napoca', 'Cluj', 'Romania'], ['Brussels', 'Brussels Capital', 'Belgium'], ['Geneva', 'Geneva', 'Switzerland'], ['London', 'England', 'United Kingdom']
+    ];
+    const k = norm(q);
+    if (!k) return [];
+    return PLACES.filter((p) => norm(p[0]).startsWith(k)).slice(0, 5).map((p) => ({ name: p[0], region: p[1], country: p[2] }));
   }
 
   // The password itself is never kept: the panel hands it to the Wi-Fi stack and forgets it.

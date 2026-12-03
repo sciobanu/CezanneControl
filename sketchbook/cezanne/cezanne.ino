@@ -13,13 +13,16 @@
 #include "wifi_secrets.h"
 #include "ui.h"
 #include "tuya_cloud.h"
+#include "sound.h"
+#include "weather_net.h"
 
 #define CLOUD_READ_ONLY 0  // 1: read the heater only; 0: panel actions command it
 
 const char *TIME_ZONE = "CET-1CEST,M3.5.0,M10.5.0/3";  // Europe/Paris
 const uint32_t OFFLINE_AFTER_MS = 8000;  // grace period before the No Wi-Fi screen
 const uint32_t AUTO_RETRY_MS = 30000;    // "Retrying automatically every 30 s."
-const uint32_t TEST_TIMEOUT_MS = 20000;  // Heater connection Test: no poll result (no Wi-Fi / time) = failed
+const uint32_t TEST_TIMEOUT_MS = 20000;
+const uint32_t SEARCH_TIMEOUT_MS = 20000;  // place search: no answer (no Wi-Fi / time) = "Couldn't reach Open-Meteo"  // Heater connection Test: no poll result (no Wi-Fi / time) = failed
 
 Arduino_XCA9554SWSPI *expander;
 Arduino_ESP32RGBPanel *rgbpanel;
@@ -93,6 +96,61 @@ void saveWifi() {
 void saveAway() {
   prefs.putBool("away", ui::away); prefs.putBool("awOn", ui::awayOn); prefs.putString("awDp", ui::awayDp);
   prefs.putFloat("awT", ui::awayT);
+}
+
+// Weather place (Settings › Weather) and unit: name, region, country and coordinates from Open-Meteo.
+Place wxApplied = {};  // the place the weather task is fetching
+void loadWeather() {
+  ui::unitF = prefs.getBool("wxF", false);
+  if (prefs.isKey("wxName")) {
+    copyUtf8(ui::place.name, prefs.getString("wxName", "").c_str(), PLACE_BYTES);
+    copyUtf8(ui::place.region, prefs.getString("wxReg", "").c_str(), PLACE_BYTES);
+    copyUtf8(ui::place.country, prefs.getString("wxCty", "").c_str(), PLACE_BYTES);
+    ui::place.lat = prefs.getDouble("wxLat", 0);
+    ui::place.lon = prefs.getDouble("wxLon", 0);
+  }
+  if (ui::place.name[0]) {
+    Serial.printf("[wx] place %s (%.5f, %.5f)%s\n", ui::place.name, ui::place.lat, ui::place.lon, ui::unitF ? " °F" : "");
+    ui::wxState = ui::WXS_LOADING;
+  } else Serial.println("[wx] no place yet");
+  wxApplied = ui::place;
+  wxSetPlace(ui::place);
+  ui::weatherChanged = false;
+}
+void saveWeather() {
+  prefs.putBool("wxF", ui::unitF);
+  if (ui::place.name[0]) {
+    prefs.putString("wxName", ui::place.name); prefs.putString("wxReg", ui::place.region); prefs.putString("wxCty", ui::place.country);
+    prefs.putDouble("wxLat", ui::place.lat); prefs.putDouble("wxLon", ui::place.lon);
+  }
+  Serial.printf("[wx] saved: %s (%.5f, %.5f), %s\n", ui::place.name, ui::place.lat, ui::place.lon, ui::unitF ? "°F" : "°C");
+}
+// Search, place change and forecast between the UI and the weather task.
+void weatherLink(uint32_t now) {
+  static uint32_t searchSince = 0;
+  if (ui::searchRequested) { ui::searchRequested = false; searchSince = now; wxSearch(ui::searchQuery, ui::fr); }
+  int n;
+  if (wxTakeSearch(ui::places, n) && ui::search == ui::SR_RUNNING) {
+    ui::nplaces = n > 0 ? n : 0;
+    ui::search = n < 0 ? ui::SR_FAILED : ui::SR_DONE;
+    ui::dirty = true;
+  }
+  if (ui::search == ui::SR_RUNNING && now - searchSince > SEARCH_TIMEOUT_MS) { ui::search = ui::SR_FAILED; ui::dirty = true; }
+  if (ui::weatherChanged) {
+    ui::weatherChanged = false;
+    saveWeather();
+    if (strcmp(ui::place.name, wxApplied.name) || ui::place.lat != wxApplied.lat || ui::place.lon != wxApplied.lon) {
+      wxApplied = ui::place;
+      wxSetPlace(ui::place);
+    }
+    ui::dirty = true;
+  }
+  Weather w;
+  bool ok;
+  if (wxTake(w, ok)) {
+    if (ok) { ui::wx = w; ui::wxState = ui::WXS_IDLE; } else ui::wxState = ui::WXS_FAILED;
+    ui::dirty = true;
+  }
 }
 
 // Wi-Fi screen: async scan, then joining the picked network (back to the previous one on failure).
@@ -175,6 +233,11 @@ void setup() {
   if (!touch.begin(Wire, GT911_SLAVE_ADDRESS_L, BOARD_I2C_SDA, BOARD_I2C_SCL)) Serial.println("Touch init FAILED");
   touch.setMaxTouchPoint(1);
 
+  // speaker: amplifier on (TCA9554 EXIO3), then the ES8311 codec and the sound task
+  expander->pinMode(BOARD_EXPANDER_AMP_CTRL, OUTPUT);
+  expander->digitalWrite(BOARD_EXPANDER_AMP_CTRL, HIGH);
+  Serial.println(soundBegin() ? "Sound ready" : "Sound init FAILED");
+
   prefs.begin("cezanne", false);
   ui::fr = prefs.getString("lang", "en") == "fr";
   ui::away = prefs.getBool("away", false);
@@ -190,6 +253,8 @@ void setup() {
   ui::env.ssid = ui::cfg.ssid;
   ui::onCommand = cloudSubmit;
   cloudBegin(CLOUD_READ_ONLY);
+  wxBegin();
+  loadWeather();
   Serial.println("Cezanne Control ready");
 }
 
@@ -227,10 +292,23 @@ void loop() {
   if (down) { lx = x[0]; ly = y[0]; }
   ui::touch(down, lx, ly, now);
 
+  // command feedback: tick when sent, double chime when the heater replies; spinner frames while waiting
+  ui::update(now);
+  if (ui::soundReq) {
+    if (ui::soundReq & ui::SND_SENT) soundPlay(SND_TICK);
+    if (ui::soundReq & ui::SND_CONFIRMED) soundPlay(SND_CHIME);
+    ui::soundReq = 0;
+  }
+  static uint32_t lastSpin = 0;
+  bool spinning = ui::waitingShown() || (ui::screen == ui::S_WEATHER && ui::search == ui::SR_RUNNING) ||
+                  (ui::screen == ui::WEATHER && !ui::wx.valid && ui::wxState == ui::WXS_LOADING);
+  if (spinning && now - lastSpin >= 60) { lastSpin = now; ui::dirty = true; }
+
   if (ui::langChanged) { ui::langChanged = false; prefs.putString("lang", ui::fr ? "fr" : "en"); }
   if (ui::awayChanged) { ui::awayChanged = false; saveAway(); }
   if (ui::settingsChanged) { ui::settingsChanged = false; saveSettings(); }
   wifiScreen(now);
+  weatherLink(now);
 
   // Heater connection: Test button and polls after the link moved
   static uint32_t testSince = 0;

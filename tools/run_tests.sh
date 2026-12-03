@@ -8,7 +8,7 @@ rc=0; n=0
 for f in "$ROOT"/tools/tests/test_*.cpp; do
   [ -e "$f" ] || continue
   n=$((n+1)); name="$(basename "$f" .cpp)"
-  if ! g++ -std=c++17 -Wall -I "$ROOT/sketchbook/cezanne" -I "$ROOT/sketchbook/libraries/ArduinoJson/src" -I "$ROOT/tools/tests" \
+  if ! g++ -std=c++17 -Wall -I "$ROOT/sketchbook/cezanne" -I "$ROOT/sketchbook/libraries/ArduinoJson/src" -I "$ROOT/tools/tests" -DFIXTURES="\"$ROOT/tools/tests/fixtures/\"" \
        -o "$OUT/$name" "$f"; then echo "$name: COMPILE FAILED"; rc=1; continue; fi
   "$OUT/$name" || rc=1
 done

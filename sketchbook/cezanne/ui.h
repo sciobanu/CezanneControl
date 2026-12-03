@@ -15,6 +15,7 @@
 #include "settings.h"
 #include "keyboard.h"
 #include "wifi_flow.h"
+#include "weather.h"
 
 namespace ui {
 
@@ -41,7 +42,7 @@ bool pollRequested = false;   // the link moved: platform asks the cloud for an 
 Room rooms[MAX_ROOMS];
 int nrooms = 0;
 
-enum Screen { MAIN, SETTINGS, S_ROOMS, S_HEATER, S_PRESETS, S_WIFI, S_ABOUT };
+enum Screen { MAIN, SETTINGS, S_ROOMS, S_HEATER, S_PRESETS, S_WIFI, S_ABOUT, S_WEATHER, WEATHER };
 Screen screen = MAIN;
 bool fr = false;          // language
 int sel = 0;              // selected room
@@ -74,6 +75,22 @@ struct Env { bool offline; bool timeValid; struct tm t; const char *ssid; uint32
              ScanList scan; WifiPhase wifiPhase; bool wifiConnected; };
 Env env;
 
+// weather (Open-Meteo through the platform): the place chosen in Settings › Weather and the unit are saved
+// by the platform when weatherChanged; wx is the latest forecast for that place.
+Place place = {};                 // name "" = no place yet
+bool unitF = false;               // temperatures in °F
+bool weatherChanged = false;      // platform saves place + unit (a new place is fetched at once)
+Weather wx;
+enum WxState : uint8_t { WXS_IDLE, WXS_LOADING, WXS_FAILED };  // shown while there is no forecast
+WxState wxState = WXS_IDLE;
+// place search: searchRequested -> the platform looks up searchQuery, fills places / nplaces, sets search
+enum SearchState : uint8_t { SR_IDLE, SR_RUNNING, SR_DONE, SR_FAILED };
+SearchState search = SR_IDLE;
+bool searchRequested = false;
+char searchQuery[64] = "";
+Place places[MAX_PLACES];
+int nplaces = 0;
+
 // ---------------- strings ----------------
 struct Lang {
   const char *target, *comfort, *eco, *antiFreeze, *allOff, *allComfort, *allEco, *allAntiFreeze;
@@ -81,7 +98,7 @@ struct Lang {
   const char *settings, *language, *roomsS, *heater, *presets, *wifi, *about;
   const char *nwTitle, *cantReach, *nwBody, *wifiSettings, *retry, *reconnecting, *trying, *autoRetry, *still;
   const char *mComfort, *mEco, *mAntiFreeze, *mProg, *offline, *tuyaOk, *tuyaErr, *tuyaNone, *tuyaStarting;
-  const char *notLinked;
+  const char *notLinked, *updating;
 };
 const Lang EN = {"Target", "Comfort", "Eco", "Anti-freeze", "All OFF", "All Comfort", "All Eco", "All Anti-freeze",
   "HEATING", "IDLE", "OFF", "Now", "ON", "Away", "Away · on",
@@ -89,7 +106,7 @@ const Lang EN = {"Target", "Comfort", "Eco", "Anti-freeze", "All OFF", "All Comf
   "No Wi-Fi connection", "Can't reach", "Heater commands can't be sent until the connection is back.", "Wi-Fi settings",
   "Retry now", "Reconnecting…", "Trying to connect…", "Retrying automatically every 30 s.", "Still offline. Retrying automatically every 30 s.",
   "COMFORT", "ECO", "ANTI-FREEZE", "PROGRAMME", "OFFLINE", "Tuya · OK", "Tuya · error", "Tuya · not set up", "Tuya · connecting…",
-  "NOT LINKED"};
+  "NOT LINKED", "UPDATING…"};
 const Lang FR = {"Consigne", "Confort", "Éco", "Hors-gel", "Tout ARRÊT", "Tout Confort", "Tout Éco", "Tout Hors-gel",
   "CHAUFFE", "EN ATTENTE", "ARRÊT", "Actuel", "MARCHE", "Absent", "Absent · actif",
   "Paramètres", "Langue", "Pièces", "Connexion chauffage", "Températures préréglées", "Wi-Fi", "À propos",
@@ -97,7 +114,7 @@ const Lang FR = {"Consigne", "Confort", "Éco", "Hors-gel", "Tout ARRÊT", "Tout
   "Paramètres Wi-Fi", "Réessayer", "Reconnexion…", "Tentative de connexion…", "Nouvel essai automatique toutes les 30 s.",
   "Toujours hors ligne. Nouvel essai automatique toutes les 30 s.",
   "CONFORT", "ÉCO", "HORS-GEL", "PROGRAMME", "HORS LIGNE", "Tuya · OK", "Tuya · erreur", "Tuya · non configuré", "Tuya · connexion…",
-  "NON RELIÉ"};
+  "NON RELIÉ", "MISE À JOUR…"};
 inline const Lang &L() { return fr ? FR : EN; }
 inline const char *roomName(const Room &r) {
   int k = roomIndex(cfg, r.id);
@@ -178,6 +195,11 @@ void arc(float cx, float cy, float r, float hw, float a0, float sweep, uint32_t 
     }
 }
 
+// Busy indicator: a quarter ring turning once every 0.9 s (redrawn by the platform while it shows).
+void spinner(float cx, float cy, float size, uint32_t now) {
+  float a0 = (float)(now % 900) * 360.0f / 900.0f - 90;
+  arc(cx, cy, size * 8.5f / 24, size * 1.8f / 24, a0, 100, C_LABEL);
+}
 void icon(const Icon &ic, float x, float y, uint32_t c) {
   int x0 = (int)lroundf(x), y0 = (int)lroundf(y);
   const uint8_t *a = ic.a;
@@ -243,6 +265,16 @@ void deg(char *b, float v) {  // "22.0°" / "22,0°"
   if (fr) { char *p = strchr(b, '.'); if (p) *p = ','; }
 }
 inline bool live(const Room &r) { return r.linked && r.valid && r.online; }
+
+// Command feedback. A panel action that sends commands asks for the "sent" tick (dial / ±: once the finger
+// has stopped for SEND_TICK_MS, when the panel actually sends the temperature); then the linked room shows
+// a spinner and UPDATING… until the heater's next reply (double chime), or until WAIT_TIMEOUT_MS (silent).
+enum Sound : uint8_t { SND_SENT = 1, SND_CONFIRMED = 2 };
+uint8_t soundReq = 0;  // platform plays and clears
+const uint32_t SEND_TICK_MS = 700, WAIT_TIMEOUT_MS = 30000;
+bool waiting = false, tempTick = false;
+uint32_t waitSince = 0, tempAt = 0;
+bool waitingShown() { return waiting && !tempTick; }
 uint32_t colourOf(const Room &r) { return live(r) && r.on ? C_ORANGE : C_OFF; }
 const char *stateOf(const Room &r) {
   if (!r.linked) return L().notLinked;
@@ -265,7 +297,8 @@ const char *dialText(const Room &r, char *b, size_t n) {
   else { char t[16]; deg(t, r.target); snprintf(b, n, "%s", t); }
   return b;
 }
-const char *dialState(const Room &r) { return dialOff(r) ? "" : stateOf(r); }
+inline bool roomWaiting(const Room &r) { return r.linked && waitingShown(); }
+const char *dialState(const Room &r) { return roomWaiting(r) ? L().updating : dialOff(r) ? "" : stateOf(r); }
 
 // Copies s into out, cut with "…" so it fits maxW px; returns the width drawn.
 float fitText(const Font &f, const char *s, float maxW, char *out, size_t n) {
@@ -284,7 +317,17 @@ float fitText(const Font &f, const char *s, float maxW, char *out, size_t n) {
 }
 
 // ---------------- actions (optimistic: the panel shows the change at once) ----------------
-void issue(Cmd c) { c.id = ++cmdIssued; if (onCommand) onCommand(c); }
+void update(uint32_t now) {
+  if (tempTick && !holdTemp && now - tempAt >= SEND_TICK_MS) { tempTick = false; soundReq |= SND_SENT; waitSince = now; dirty = true; }
+  if (waiting && !tempTick && now - waitSince > WAIT_TIMEOUT_MS) { waiting = false; dirty = true; }
+}
+void issue(Cmd c, bool dial = false) {
+  c.id = ++cmdIssued;
+  if (onCommand) onCommand(c);
+  waiting = true;
+  if (dial) { tempTick = true; tempAt = env.now; }
+  else { tempTick = false; soundReq |= SND_SENT; waitSince = env.now; }
+}
 void manual() { if (away) { away = false; awayChanged = true; } dirty = true; }  // any manual change ends Away
 void setOn(Room &r, bool on) { issue(cmdBool("switch", on)); r.on = on; }
 void setMode(Room &r, const char *dp) {  // the new mode's target is unknown until the heater reports it
@@ -306,6 +349,7 @@ void presetRoom(Room &r, HMode m) {
   setMode(r, dpFromMode(m));
   if (m == HMode::Comfort) setPresetTemp(r, cfg.preset[P_COMFORT]);
   else if (m == HMode::Eco) setPresetTemp(r, cfg.preset[P_ECO]);
+  else if (m == HMode::AntiFreeze) { r.target = 7.0f; r.targetKnown = true; }  // fixed by the heater
 }
 void preset(HMode m) { presetRoom(rooms[sel], m); }
 void allPreset(HMode m) { for (int i = 0; i < nrooms; i++) presetRoom(rooms[i], m); }
@@ -320,7 +364,7 @@ void setTarget(float t) {
   if (t == r.target) return;
   manual();
   r.target = t;
-  issue(cmdInt("temp_set", tempDp(t)));
+  issue(cmdInt("temp_set", tempDp(t)), true);
 }
 void step(float d) { setTarget(rooms[sel].target + d); }
 // Away: heater to Eco at the Away preset (switched on if needed); Away again restores the switch and mode
@@ -351,6 +395,10 @@ void toggleAway() {
 void applyHeater(const HeaterState &s) {
   int k = linkedIndex();
   if (s.cmdDone < cmdIssued || k < 0) return;
+  if (waiting) {  // the heater's first word after the panel's commands
+    if (!tempTick && s.valid && s.online) soundReq |= SND_CONFIRMED;
+    waiting = tempTick = false;
+  }
   Room &r = rooms[k];
   r.valid = s.valid; r.online = s.online;
   if (s.valid) {
@@ -416,7 +464,7 @@ const float CTRL_CY = 331.5f;
 const float PRESET_Y = 369, PRESET_H = 44;
 const float NAV_Y = 426, NAV_H = 50;  // nav 421..480, border at 421
 
-Rect rPill, rPreset[3], rRetry, rWifiSet;
+Rect rPill, rPreset[3], rRetry, rWifiSet, rWx;  // rWx: Main weather chip (w 0 = none)
 float minusCX, plusCX;
 const Rect rLogo = {12, 3, 160, 44};
 const Rect rBack = {12, 3, 44, 44};
@@ -424,6 +472,7 @@ const Rect rBack = {12, 3, 44, 44};
 float listMax() { float m = nrooms * CARD_H + (nrooms - 1) * CARD_GAP - (BODY_BOT - BODY_TOP); return m > 0 ? m : 0; }
 
 // ---------------- header ----------------
+float weatherChip(float right);  // Main header: weather symbol + temperature (ui_weather.h)
 void header(bool wifiOk) {
   icon(I_logoArc26, 12, 12, C_ORANGE);
   icon(I_logoFlame26, 12, 12, C_TEXT);
@@ -431,7 +480,10 @@ void header(bool wifiOk) {
   text(F_R16, x + 5, midBase(HDR_CY, 16), "Control", C_CONTROL, 0.32f);
   char dt[40];
   dateTime(dt);
-  text(F_R15, 438 - textW(F_R15, dt), midBase(HDR_CY, 15), dt, C_TEXT);
+  float dx = 438 - textW(F_R15, dt);
+  text(F_R15, dx, midBase(HDR_CY, 15), dt, C_TEXT);
+  rWx = {0, 0, 0, 0};
+  if (wifiOk && place.name[0]) weatherChip(dx - 10);
   if (wifiOk) icon(I_wifi20, 448, 15, C_GREEN);
   else { icon(I_wifiArcs20, 448, 15, C_LABEL); icon(I_slash20, 448, 15, C_ORANGE); }
   hline(12, 468, 50, C_LINE);
@@ -453,7 +505,8 @@ void drawMain() {
     char nm[64];
     fitText(F_R13, roomName(r), CARD_W - 12 - 12 - 15 - 6, nm, sizeof nm);
     text(F_R13, x, y + 16.5f + 0.3715f * 13, nm, C_TEXT);
-    if (!live(r) || !r.on) icon(I_pow15, LIST_X + CARD_W - 12 - 15, y + 9, C_LABEL);
+    if (roomWaiting(r)) spinner(LIST_X + CARD_W - 12 - 7.5f, y + 9 + 7.5f, 15, env.now);
+    else if (!live(r) || !r.on) icon(I_pow15, LIST_X + CARD_W - 12 - 15, y + 9, C_LABEL);
     else icon(I_flame15, LIST_X + CARD_W - 12 - 15, y + 9, C_ORANGE);
     if (r.linked) deg(b, r.sensor ? r.current : r.target); else snprintf(b, sizeof b, "--");
     text(F_B22, x, y + 30.54f + 0.946f * 22, b, live(r) && r.on ? C_TEXT : C_LABEL);
@@ -487,10 +540,14 @@ void drawMain() {
   // centre overlay: column centred on dial top + 123
   float top = DIAL_Y + 123 - (50 + 2 + 4 + lineH(14) + (r.sensor ? 2 + 6 + lineH(17) : 0)) / 2;
   dialText(r, b, sizeof b);
-  text(F_M50, SEC_CX - textW(F_M50, b) / 2, top + (1.0f - 1.121f) / 2 * 50 + 0.932f * 50, b, live(r) && r.on && r.targetKnown ? C_WHITE : C_LABEL);
+  text(F_M50, SEC_CX - textW(F_M50, b) / 2, top + (1.0f - 1.121f) / 2 * 50 + 0.932f * 50, b, live(r) && r.on && r.targetKnown && !roomWaiting(r) ? C_WHITE : C_LABEL);  // grey: asked for, not confirmed
   float t2 = top + 50 + 2 + 4;
   const char *st = dialState(r);
-  text(F_R14, SEC_CX - textW(F_R14, st, 1.4f) / 2, topBase(t2, 14), st, C_LABEL, 1.4f);
+  if (roomWaiting(r)) {  // spinner + UPDATING…, centred as one line
+    float tw = textW(F_R14, st, 1.4f), x0 = SEC_CX - (14 + 6 + tw) / 2;
+    spinner(x0 + 7, t2 + lineH(14) / 2, 14, env.now);
+    text(F_R14, x0 + 20, topBase(t2, 14), st, C_LABEL, 1.4f);
+  } else text(F_R14, SEC_CX - textW(F_R14, st, 1.4f) / 2, topBase(t2, 14), st, C_LABEL, 1.4f);
   if (r.sensor) {  // "Now" only when a room temperature source is configured
     float t3 = t2 + lineH(14) + 2 + 6;
     deg(b2, r.current);
@@ -571,10 +628,34 @@ const SLang SFR = {"%d pièces", "Ajouter une pièce", "Pièce %d", "Cloud Tuya"
   "Non connecté", "Échec de la recherche"};
 inline const SLang &S() { return fr ? SFR : SEN; }
 
+struct WLang {
+  const char *weather, *now, *feels, *humidity, *wind, *today, *updated, *credit, *aqi;
+  const char *level[6], *kind[5], *day[7];
+  const char *change, *searchPlace, *noPlaceFound, *searching, *searchFailed, *hint1, *hint2, *unit, *notSet, *noPlace;
+  const char *choosePlace, *openSettings, *loading, *loadFailed;
+};
+const WLang WEN = {"Weather", "Now", "Feels like", "Humidity", "Wind", "Today", "Updated %s", "Data: Open-Meteo.com · Copernicus CAMS", "AQI",
+  {"Good", "Fair", "Moderate", "Poor", "Very poor", "Extremely poor"}, {"Clear", "Partly cloudy", "Cloudy", "Rain", "Snow"},
+  {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"},
+  "Change", "Search a place", "No place found for \"%s\"", "Searching…", "Couldn't reach Open-Meteo",
+  "Type the full name of a city or town (Saint-Etienne, not St Etienne).", "Places and forecasts come from Open-Meteo.com.",
+  "Temperature unit", "Not set", "No place yet", "Choose the place for the forecast in Settings.", "Weather settings",
+  "Loading the forecast…", "Couldn't reach Open-Meteo. Trying again in a few minutes."};
+const WLang WFR = {"Météo", "Maintenant", "Ressenti", "Humidité", "Vent", "Aujourd’hui", "Mis à jour %s",
+  "Données : Open-Meteo.com · Copernicus CAMS", "IQA",
+  {"Bon", "Moyen", "Dégradé", "Mauvais", "Très mauvais", "Extrêmement mauvais"}, {"Ensoleillé", "Éclaircies", "Couvert", "Pluie", "Neige"},
+  {"Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"},
+  "Changer", "Chercher un lieu", "Aucun lieu trouvé pour \"%s\"", "Recherche…", "Open-Meteo injoignable",
+  "Tapez le nom complet de la ville (Saint-Etienne, pas St Etienne).", "Lieux et prévisions viennent d’Open-Meteo.com.",
+  "Unité de température", "Non défini", "Aucun lieu", "Choisissez le lieu des prévisions dans les Paramètres.", "Paramètres météo",
+  "Chargement des prévisions…", "Open-Meteo injoignable. Nouvel essai dans quelques minutes."};
+inline const WLang &WX() { return fr ? WFR : WEN; }
+
 // Touch areas registered while a settings screen or the keyboard is drawn (taps act on release).
 enum Act : uint8_t { A_NONE, A_BACK, A_LANG, A_OPEN, A_ROOM_EDIT, A_ROOM_DEL, A_ROOM_ADD, A_TEST, A_LINK,
   A_PRESET_MINUS, A_PRESET_PLUS, A_PRESET_RESET, A_RESTART,
-  A_KB_KEY, A_KB_SHIFT, A_KB_PAGE, A_KB_SPACE, A_KB_BKSP, A_KB_OK, A_KB_CANCEL, A_KB_SHOW, A_WIFI_SCAN, A_WIFI_NET };
+  A_KB_KEY, A_KB_SHIFT, A_KB_PAGE, A_KB_SPACE, A_KB_BKSP, A_KB_OK, A_KB_CANCEL, A_KB_SHOW, A_WIFI_SCAN, A_WIFI_NET,
+  A_WX_CHANGE, A_WX_PICK, A_WX_UNIT };
 struct Hit { Rect r; uint8_t act; int arg; };
 Hit hits[64];
 int nhits = 0;
@@ -594,7 +675,7 @@ int hitAt(int x, int y, int &arg) {
 
 Keyboard kb;
 bool kbOpen = false;
-enum KbFor : uint8_t { KB_ROOM, KB_PASS };
+enum KbFor : uint8_t { KB_ROOM, KB_PASS, KB_PLACE };
 KbFor kbFor = KB_ROOM;
 uint8_t kbRoom = 0;
 bool testRequested = false, restartRequested = false;
@@ -643,16 +724,17 @@ void drawSettingsList() {
       bx += bw[k] + 4;
     }
   }
-  const Icon *ic[5] = {&I_setRooms20, &I_setFlame20, &I_setSliders20, &I_setWifi20, &I_setInfo20};
-  const char *lab[5] = {L().roomsS, L().heater, L().presets, L().wifi, L().about};
-  const Screen to[5] = {S_ROOMS, S_HEATER, S_PRESETS, S_WIFI, S_ABOUT};
-  char v[5][64], fit[64];
+  const Icon *ic[6] = {&I_setRooms20, &I_setFlame20, &I_setSliders20, &I_setWifi20, &I_setWx20, &I_setInfo20};
+  const char *lab[6] = {L().roomsS, L().heater, L().presets, L().wifi, WX().weather, L().about};
+  const Screen to[6] = {S_ROOMS, S_HEATER, S_PRESETS, S_WIFI, S_WEATHER, S_ABOUT};
+  char v[6][64], fit[64];
   snprintf(v[0], 64, S().roomsN, nrooms);
   snprintf(v[1], 64, "%s", connText(cloudStatus));
   presetSummary(v[2], 64);
   snprintf(v[3], 64, "%s", env.ssid ? env.ssid : "");
-  snprintf(v[4], 64, "ESP32-S3");
-  for (int i = 0; i < 5; i++) {
+  snprintf(v[4], 64, "%s", place.name[0] ? place.name : WX().notSet);
+  snprintf(v[5], 64, "ESP32-S3");
+  for (int i = 0; i < 6; i++) {
     float top = top0 + 58 * (i + 1), cy = top + 26;
     rrect(12, top, 456, 52, 10, true, C_CARD);
     icon(*ic[i], 26, cy - 10, C_LABEL);
@@ -811,7 +893,10 @@ float kbKeyX(int row, int col) {
   while (k < 10 && KB_KEYS[kb.page][row][k]) k++;
   return 12 + (10 - k) * KB_KEY_STEP / 2 + col * KB_KEY_STEP;
 }
-bool kbCanOk() { return kbFor == KB_ROOM ? !blankName(kb.buf) : strlen(kb.buf) >= 8; }
+bool kbCanOk() {
+  if (kbFor == KB_PLACE) return !blankName(kb.buf) && kb.chars() >= 2;
+  return kbFor == KB_ROOM ? !blankName(kb.buf) : strlen(kb.buf) >= 8;
+}
 char kbTitle[80];
 void drawKeyboard() {
   // header
@@ -883,12 +968,15 @@ void openKeyboard(KbFor f, const char *title, const char *init, int maxChars) {
 
 void wifiPicked(int i);   // Wi-Fi sub-screen (below)
 void wifiPassword();      // keyboard OK on a password
+void wxStartSearch();     // keyboard OK on a place name (ui_weather.h)
+void wxPick(int i);       // a search result tapped
 
 void act(int a, int arg) {
   switch (a) {
     case A_BACK:
       if (screen == S_HEATER && env.test != T_RUNNING) env.test = T_IDLE;  // a stale result would outlive a recovery
-      screen = screen == SETTINGS ? MAIN : SETTINGS; pane = 0;
+      if (screen == S_WEATHER) { search = SR_IDLE; nplaces = 0; }  // results are not kept
+      screen = screen == SETTINGS || screen == WEATHER ? MAIN : SETTINGS; pane = 0;
       break;
     case A_LANG: if (fr != (arg == 1)) { fr = arg == 1; langChanged = true; } break;
     case A_OPEN: screen = (Screen)arg; pane = 0; break;
@@ -924,11 +1012,15 @@ void act(int a, int arg) {
     case A_KB_CANCEL: kbOpen = false; break;
     case A_KB_OK:
       if (kbFor == KB_ROOM) { if (renameRoom(cfg, kbRoom, kb.buf)) settingsChanged = true; }
+      else if (kbFor == KB_PLACE) wxStartSearch();
       else wifiPassword();
       kbOpen = false;
       break;
     case A_WIFI_SCAN: scanRequested = true; break;
     case A_WIFI_NET: wifiPicked(arg); break;
+    case A_WX_CHANGE: openKeyboard(KB_PLACE, WX().searchPlace, "", 40); break;
+    case A_WX_PICK: wxPick(arg); break;
+    case A_WX_UNIT: if (unitF != (arg == 1)) { unitF = arg == 1; weatherChanged = true; } break;
     default: return;
   }
   dirty = true;
@@ -1078,6 +1170,10 @@ void wifiPassword() {
   connectRequested = true;
 }
 
+}  // namespace ui
+#include "ui_weather.h"  // Weather page and Settings › Weather (namespace ui)
+namespace ui {
+
 void draw(uint16_t *buffer) {
   fb = buffer;
   nhits = 0;
@@ -1089,6 +1185,8 @@ void draw(uint16_t *buffer) {
   else if (screen == S_PRESETS) drawPresets();
   else if (screen == S_WIFI) drawWifi();
   else if (screen == S_ABOUT) drawAbout();
+  else if (screen == S_WEATHER) drawWeatherSettings();
+  else if (screen == WEATHER) drawWeatherPage();
   else if (env.offline) drawNoWifi();
   else drawMain();
   dirty = false;
@@ -1113,6 +1211,7 @@ void setFromAngle(int x, int y) {
 
 void pressMain(int x, int y) {
   if (rLogo.in(x, y)) { screen = SETTINGS; dirty = true; return; }
+  if (rWx.w > 0 && rWx.in(x, y)) { drag = D_OTHER; screen = WEATHER; dirty = true; return; }
   if (x >= LIST_X && x < 194 && y >= BODY_TOP && y < BODY_BOT) { drag = D_LIST; scrollStart = listScroll; moved = false; return; }
   float vx = 40 + (x - DIAL_X) / DIAL_K, vy = -12 + (y - DIAL_Y) / DIAL_K;
   float dist = sqrtf((vx - 125) * (vx - 125) + (vy - 73.98f) * (vy - 73.98f));

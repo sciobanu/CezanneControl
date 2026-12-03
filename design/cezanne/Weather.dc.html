@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cezanne Control weather</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0;background:#1c1d22}
+a{color:#a1a1aa}a:hover{color:#ededed}
+a:focus-visible{outline:2px solid #60a5fa;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 480px; height: 480px; box-sizing: border-box; background: #1c1d22; color: #ededed; font-family: Ubuntu, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+  <header style="height: 50px; flex: 0 0 auto; margin: 0 12px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: 10px; align-items: center; border-bottom: 1px solid #363941">
+    <a href="Main.dc.html" aria-label="{{ t.back }}" style="min-height: 44px; min-width: 64px; display: inline-flex; align-items: center; color: #ededed; text-decoration: none"><h1 style="margin: 0; font-size: 16px; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap">{{ t.title }}</h1></a>
+    <span style="min-width: 0; text-align: center; font-size: 15px; color: #a1a1aa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ placeLine }}</span>
+    <span style="font-size: 15px; white-space: nowrap">{{ dateTime }}</span>
+    <span style="display: inline-flex; align-items: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.2" stroke-linecap="round" role="img" aria-label="{{ t.wifiOn }}"><path d="M2 9a15 15 0 0 1 20 0"></path><path d="M5 12.5a10 10 0 0 1 14 0"></path><path d="M8.5 16a5 5 0 0 1 7 0"></path><circle cx="12" cy="19.5" r="1" fill="#22c55e"></circle></svg></span>
+  </header>
+
+  <div style="flex: 1 1 auto; min-height: 0; padding: 8px 12px 6px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px">
+    <section aria-label="{{ t.now }}" style="display: flex; align-items: center; gap: 12px; height: 96px; padding: 0 6px">
+      <sc-if value="{{ cur.icon.clear }}" hint-placeholder-val="{{ false }}"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" stroke="#fb923c"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="#fb923c"></path></svg></sc-if><sc-if value="{{ cur.icon.partly }}" hint-placeholder-val="{{ false }}"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3" stroke="#fb923c"></circle><path d="M8 2v1.5M2 8h1.5M3.8 3.8l1 1M12.2 3.8l-1 1" stroke="#fb923c"></path><path d="M9 20h8a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 8.3 12.5 3.8 3.8 0 0 0 9 20z" stroke="#c4c4cc"></path></svg></sc-if><sc-if value="{{ cur.icon.cloudy }}" hint-placeholder-val="{{ false }}"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 19h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 11 4 4 0 0 0 7 19z" stroke="#c4c4cc"></path></svg></sc-if><sc-if value="{{ cur.icon.rain }}" hint-placeholder-val="{{ false }}"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 15h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 7 4 4 0 0 0 7 15z" stroke="#c4c4cc"></path><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3" stroke="#60a5fa"></path></svg></sc-if><sc-if value="{{ cur.icon.snow }}" hint-placeholder-val="{{ false }}"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 15h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 7 4 4 0 0 0 7 15z" stroke="#c4c4cc"></path><circle cx="8" cy="19" r="0.9" fill="#ededed" stroke="#ededed"></circle><circle cx="12" cy="21" r="0.9" fill="#ededed" stroke="#ededed"></circle><circle cx="16" cy="19" r="0.9" fill="#ededed" stroke="#ededed"></circle></svg></sc-if>
+      <div style="flex: 0 0 auto; white-space: nowrap; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-size: 46px; font-weight: 500; line-height: 1">{{ cur.temp }}</span>
+        <span style="font-size: 14px; color: #a1a1aa">{{ cur.label }}</span>
+      </div>
+      <div role="group" aria-label="{{ cur.airAria }}" style="flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px">
+        <svg width="38" height="38" viewBox="0 0 36 36" fill="none" stroke-width="4" aria-hidden="true"><circle cx="18" cy="18" r="14" stroke="{{ cur.airColor }}"></circle></svg>
+        <div aria-hidden="true" style="display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 30px; font-weight: 500; line-height: 1">{{ cur.airIndex }}<span style="font-size: 12px; font-weight: 400; color: #a1a1aa; margin-left: 4px">{{ t.air }}</span></span>
+          <span style="font-size: 13px; font-weight: 500; line-height: 1.2; color: {{ cur.airText }}; max-width: 96px">{{ cur.airLabel }}</span>
+        </div>
+      </div>
+      <dl style="flex: 0 0 auto; white-space: nowrap; margin: 0 0 0 auto; display: grid; grid-template-columns: auto auto; column-gap: 10px; row-gap: 4px; font-size: 13px">
+        <dt style="color: #a1a1aa">{{ t.feels }}</dt><dd style="margin: 0; text-align: right">{{ cur.feels }}</dd>
+        <dt style="color: #a1a1aa">{{ t.humidity }}</dt><dd style="margin: 0; text-align: right">{{ cur.humidity }}</dd>
+        <dt style="color: #a1a1aa">{{ t.wind }}</dt><dd style="margin: 0; text-align: right">{{ cur.wind }}</dd>
+      </dl>
+    </section>
+
+    <section aria-label="{{ t.hourly }}" style="border-radius: 10px; background: #25262b; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); height: 96px; align-items: center">
+      <sc-for list="{{ hours }}" as="h" hint-placeholder-count="6">
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 4px">
+          <span style="font-size: 12px; color: #a1a1aa">{{ h.time }}</span>
+          <sc-if value="{{ h.icon.clear }}" hint-placeholder-val="{{ false }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" stroke="#fb923c"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="#fb923c"></path></svg></sc-if><sc-if value="{{ h.icon.partly }}" hint-placeholder-val="{{ false }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3" stroke="#fb923c"></circle><path d="M8 2v1.5M2 8h1.5M3.8 3.8l1 1M12.2 3.8l-1 1" stroke="#fb923c"></path><path d="M9 20h8a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 8.3 12.5 3.8 3.8 0 0 0 9 20z" stroke="#c4c4cc"></path></svg></sc-if><sc-if value="{{ h.icon.cloudy }}" hint-placeholder-val="{{ false }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 19h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 11 4 4 0 0 0 7 19z" stroke="#c4c4cc"></path></svg></sc-if><sc-if value="{{ h.icon.rain }}" hint-placeholder-val="{{ false }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 15h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 7 4 4 0 0 0 7 15z" stroke="#c4c4cc"></path><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3" stroke="#60a5fa"></path></svg></sc-if><sc-if value="{{ h.icon.snow }}" hint-placeholder-val="{{ false }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 15h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 7 4 4 0 0 0 7 15z" stroke="#c4c4cc"></path><circle cx="8" cy="19" r="0.9" fill="#ededed" stroke="#ededed"></circle><circle cx="12" cy="21" r="0.9" fill="#ededed" stroke="#ededed"></circle><circle cx="16" cy="19" r="0.9" fill="#ededed" stroke="#ededed"></circle></svg></sc-if>
+          <span style="font-size: 15px; font-weight: 500">{{ h.temp }}</span>
+          <span style="font-size: 11px; color: #60a5fa">{{ h.rain }}</span>
+        </div>
+      </sc-for>
+    </section>
+
+    <section aria-label="{{ t.daily }}" style="display: flex; flex-direction: column; gap: 4px">
+      <sc-for list="{{ days }}" as="d" hint-placeholder-count="4">
+        <div style="height: 40px; border-radius: 10px; background: #25262b; display: grid; grid-template-columns: 96px 28px minmax(0, 1fr) 44px 84px; align-items: center; column-gap: 8px; padding: 0 14px">
+          <span style="font-size: 14px">{{ d.day }}</span>
+          <sc-if value="{{ d.icon.clear }}" hint-placeholder-val="{{ false }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" stroke="#fb923c"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="#fb923c"></path></svg></sc-if><sc-if value="{{ d.icon.partly }}" hint-placeholder-val="{{ false }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3" stroke="#fb923c"></circle><path d="M8 2v1.5M2 8h1.5M3.8 3.8l1 1M12.2 3.8l-1 1" stroke="#fb923c"></path><path d="M9 20h8a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 8.3 12.5 3.8 3.8 0 0 0 9 20z" stroke="#c4c4cc"></path></svg></sc-if><sc-if value="{{ d.icon.cloudy }}" hint-placeholder-val="{{ false }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 19h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 11 4 4 0 0 0 7 19z" stroke="#c4c4cc"></path></svg></sc-if><sc-if value="{{ d.icon.rain }}" hint-placeholder-val="{{ false }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 15h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 7 4 4 0 0 0 7 15z" stroke="#c4c4cc"></path><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3" stroke="#60a5fa"></path></svg></sc-if><sc-if value="{{ d.icon.snow }}" hint-placeholder-val="{{ false }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 15h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 7 4 4 0 0 0 7 15z" stroke="#c4c4cc"></path><circle cx="8" cy="19" r="0.9" fill="#ededed" stroke="#ededed"></circle><circle cx="12" cy="21" r="0.9" fill="#ededed" stroke="#ededed"></circle><circle cx="16" cy="19" r="0.9" fill="#ededed" stroke="#ededed"></circle></svg></sc-if>
+          <span style="font-size: 13px; color: #a1a1aa">{{ d.label }}</span>
+          <span style="font-size: 12px; color: #60a5fa; text-align: right">{{ d.rain }}</span>
+          <span style="font-size: 14px; text-align: right"><span style="color: #a1a1aa">{{ d.min }}</span> / {{ d.max }}</span>
+        </div>
+      </sc-for>
+    </section>
+
+    <p style="margin: auto 2px 0; font-size: 11px; color: #a1a1aa; display: flex; justify-content: space-between">
+      <span>{{ updated }}</span>
+      <a href="https://open-meteo.com/">{{ t.credit }}</a>
+    </p>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"aqi":{"editor":"float","default":32,"min":0,"max":150,"step":1,"section":"Air quality demo"},"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = this.shared();
+    this.state.now = Date.now();
+  }
+  // Language and the weather place come from Settings (another artboard) through localStorage.
+  shared() {
+    const get = (k) => { try { return window.localStorage.getItem(k); } catch (e) { return null; } };
+    let place = null;
+    try { place = JSON.parse(get('cezanne.weather')); } catch (e) { place = null; }
+    return { lang: get('cezanne.lang') === 'fr' ? 'fr' : 'en', unit: get('cezanne.wunit') === 'f' ? 'f' : 'c', place: place && place.name ? place : { name: 'Paris', region: 'Île-de-France', country: 'France' } };
+  }
+  componentDidMount() { this.timer = setInterval(() => this.setState(Object.assign(this.shared(), { now: Date.now() })), 1000); }
+  componentWillUnmount() { clearInterval(this.timer); }
+
+  renderVals() {
+    const fr = this.state.lang === 'fr';
+    const t = fr
+      ? { title: 'Météo', back: 'Retour à Cezanne Control', wifiOn: 'Wi-Fi connecté', now: 'Maintenant', hourly: 'Prochaines heures', daily: 'Prochains jours', feels: 'Ressenti', humidity: 'Humidité', wind: 'Vent', today: 'Aujourd’hui', updated: 'Mis à jour {t}', credit: 'Données : Open-Meteo.com · Copernicus CAMS', air: 'IQA', airAria: 'Qualité de l’air {l}, indice européen {n}',
+          aqi: ['Bon', 'Moyen', 'Dégradé', 'Mauvais', 'Très mauvais', 'Extrêmement mauvais'],
+          clear: 'Ensoleillé', partly: 'Éclaircies', cloudy: 'Couvert', rain: 'Pluie', snow: 'Neige' }
+      : { title: 'Weather', back: 'Back to Cezanne Control', wifiOn: 'Wi-Fi connected', now: 'Now', hourly: 'Next hours', daily: 'Next days', feels: 'Feels like', humidity: 'Humidity', wind: 'Wind', today: 'Today', updated: 'Updated {t}', credit: 'Data: Open-Meteo.com · Copernicus CAMS', air: 'AQI', airAria: 'Air quality {l}, European index {n}',
+          aqi: ['Good', 'Fair', 'Moderate', 'Poor', 'Very poor', 'Extremely poor'],
+          clear: 'Clear', partly: 'Partly cloudy', cloudy: 'Cloudy', rain: 'Rain', snow: 'Snow' };
+    // Settings › Weather › Temperature unit; the board converts Open-Meteo's °C (or asks for temperature_unit=fahrenheit)
+    const deg = (v) => (this.state.unit === 'f' ? Math.round(v * 9 / 5 + 32) : v) + '°';
+    const ic = (k) => ({ clear: k === 'clear', partly: k === 'partly', cloudy: k === 'cloudy', rain: k === 'rain', snow: k === 'snow' });
+    const now = new Date(this.state.now);
+    const fmt = (d, o) => new Intl.DateTimeFormat(fr ? 'fr-FR' : 'en-GB', Object.assign({ timeZone: 'Europe/Paris' }, o)).format(d);
+    const hm = (d) => fmt(d, { hour: '2-digit', minute: '2-digit', hour12: false });
+    // Sample forecast (the board reads Open-Meteo: current, hourly and daily for the place set in Settings)
+    const H = [['partly', 8, 10], ['partly', 9, 15], ['cloudy', 10, 30], ['rain', 10, 60], ['rain', 9, 70], ['cloudy', 8, 40]];
+    const D = [['rain', 4, 9, 70], ['partly', 3, 11, 20], ['clear', 1, 12, 0], ['cloudy', 5, 10, 30]];
+    const hour0 = new Date(Math.floor(this.state.now / 3600000) * 3600000);
+    const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1).replace('.', '');
+    const p = this.state.place;
+    // header date and time, as on Main
+    const dp = {};
+    new Intl.DateTimeFormat(fr ? 'fr-FR' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Europe/Paris' })
+      .formatToParts(now).forEach((x) => { dp[x.type] = x.value; });
+    const tidy = (w) => { const x = w.replace(/\./g, ''); return x.charAt(0).toUpperCase() + x.slice(1); };
+    const dateTime = (fr ? tidy(dp.weekday) : dp.weekday) + ', ' + dp.day + ' ' + (fr ? tidy(dp.month) : dp.month) + ' ' + dp.hour + ':' + dp.minute;
+    // Air quality: European AQI (Open-Meteo air-quality API, CAMS data); bands 0-20-40-60-80-100+, EEA colours
+    const aqi = Math.max(0, Math.round(this.props.aqi ?? 32));
+    const band = Math.min(5, Math.floor(aqi / 20) - (aqi > 0 && aqi % 20 === 0 ? 1 : 0));
+    const AQC = ['#22c55e', '#84cc16', '#eab308', '#f97316', '#ef4444', '#dc2626'];  // green -> red
+    const AQT = ['#22c55e', '#84cc16', '#eab308', '#f97316', '#f87171', '#f05252'];  // level name: same hues, reds lightened to stay readable
+    return {
+      t: t,
+      dateTime: dateTime,
+      placeLine: p.name + (p.country ? ', ' + p.country : ''),
+      cur: { icon: ic('partly'), temp: deg(8), label: t.partly, feels: deg(6), humidity: '78 %', wind: '14 km/h',
+             airIndex: String(aqi), airLabel: t.aqi[band], airColor: AQC[band], airText: AQT[band], airAria: t.airAria.replace('{l}', t.aqi[band]).replace('{n}', aqi) },
+      hours: H.map((h, i) => ({ time: i === 0 ? t.now : hm(new Date(hour0.getTime() + i * 3600000)), icon: ic(h[0]), temp: deg(h[1]), rain: h[2] + ' %' })),
+      days: D.map((d, i) => ({ day: i === 0 ? t.today : cap(fmt(new Date(this.state.now + i * 86400000), { weekday: 'long' })), icon: ic(d[0]), label: t[d[0]], min: deg(d[1]), max: deg(d[2]), rain: d[3] + ' %' })),
+      updated: t.updated.replace('{t}', hm(new Date(Math.floor(this.state.now / 900000) * 900000)))
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,6 +1,8 @@
 // PC renderer for ui.h: writes PPM screenshots of each screen and heater state.
 // Build: g++ -O2 -std=c++17 -I sketchbook/cezanne -I sketchbook/libraries/ArduinoJson/src tools/cezanne_host.cpp -o host
 #include <stdlib.h>
+#include <fstream>
+#include <sstream>
 #include "ui.h"
 static void save(const char *path) {
   FILE *f = fopen(path, "wb");
@@ -11,6 +13,11 @@ static void save(const char *path) {
     fwrite(p, 1, 3, f);
   }
   fclose(f);
+}
+static std::string fixture(const char *name) {  // real Open-Meteo answers (run from ~/esp32)
+  std::ifstream f(std::string("tools/tests/fixtures/") + name);
+  std::stringstream s; s << f.rdbuf();
+  return s.str();
 }
 static HeaterState heater(bool online, bool on, HMode mode, float target) {
   HeaterState s; s.valid = true; s.online = online; s.on = on; s.mode = mode; s.target = target;
@@ -73,8 +80,42 @@ int main(int argc, char **argv) {
   removeRoom(ui::cfg, 3); removeRoom(ui::cfg, 2); ui::syncRooms();
   ui::fr = 0; ui::screen = ui::MAIN; ui::env.offline = true; ui::draw(buf);
   snprintf(p, sizeof p, "%s/nowifi_en.ppm", dir); save(p);
+  // waiting for the heater after Anti-freeze (spinner, grey 7.0°, UPDATING…), EN + FR
+  for (int lang = 0; lang < 2; lang++) {
+    ui::fr = lang;
+    ui::env.offline = false; ui::screen = ui::MAIN; ui::applyHeater(states[0].s); ui::env.now = 300;
+    ui::preset(HMode::AntiFreeze); ui::draw(buf);
+    snprintf(p, sizeof p, "%s/main_updating_%s.ppm", dir, lang ? "fr" : "en"); save(p);
+    HeaterState done = states[2].s; done.cmdDone = ui::cmdIssued; ui::applyHeater(done);
+  }
+  ui::fr = 0;
   // before the first heater state
   ui::env.offline = false; ui::rooms[0].valid = false; ui::draw(buf);
   snprintf(p, sizeof p, "%s/main_waiting_en.ppm", dir); save(p);
+  // weather: Settings › Weather (search states), Weather page (states, EN / FR °F), Main chip
+  {
+    auto shot = [&](const char *name) { ui::draw(buf); snprintf(p, sizeof p, "%s/%s.ppm", dir, name); save(p); };
+    ui::env.offline = false; ui::rooms[0].valid = true; ui::fr = 0;
+    ui::screen = ui::WEATHER; shot("weather_none_en");
+    ui::screen = ui::S_WEATHER; ui::pane = 0; shot("wxset_empty_en");
+    strcpy(ui::searchQuery, "Lyo"); ui::search = ui::SR_RUNNING; shot("wxset_searching_en");
+    ui::search = ui::SR_DONE; ui::nplaces = parsePlaces(fixture("geo_lyo_fr.json").c_str(), ui::places, MAX_PLACES);
+    ui::fr = 1; shot("wxset_results_fr"); ui::fr = 0;
+    strcpy(ui::searchQuery, "xqzzv"); ui::nplaces = 0; shot("wxset_noresult_en");
+    ui::search = ui::SR_FAILED; shot("wxset_failed_en");
+    Place pl[MAX_PLACES];
+    parsePlaces(fixture("geo_paris.json").c_str(), pl, MAX_PLACES);
+    ui::search = ui::SR_IDLE; ui::place = pl[0]; ui::unitF = true; shot("wxset_place_en"); ui::unitF = false;
+    ui::screen = ui::WEATHER; ui::wxState = ui::WXS_LOADING; shot("weather_loading_en");
+    ui::wxState = ui::WXS_FAILED; shot("weather_failed_en");
+    ui::wxState = ui::WXS_IDLE;
+    parseForecast(fixture("forecast_paris.json").c_str(), ui::wx);
+    parseAir(fixture("air_paris.json").c_str(), ui::wx.aqi);
+    shot("weather_en");
+    ui::fr = 1; ui::unitF = true; ui::wx.aqi = 140; shot("weather_fr_f");
+    ui::fr = 0; ui::unitF = false; ui::wx.aqi = -1; shot("weather_noaqi_en"); ui::wx.aqi = 53;
+    ui::screen = ui::MAIN; ui::applyHeater(states[0].s); shot("main_chip_en");
+    ui::fr = 1; ui::screen = ui::SETTINGS; shot("settings_wx_fr"); ui::fr = 0;
+  }
   return 0;
 }
