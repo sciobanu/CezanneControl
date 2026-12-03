@@ -129,6 +129,44 @@ TEST(devices_decode_garbage_keeps) {
     CHECK(!decodeDevices(s, v)); CHECK(s.nd == 1);
   }
 }
+TEST(room_presets_default_and_own) {
+  Settings s = fresh();
+  addRoom(s, "Kitchen");  // id 2
+  CHECK(roomPreset(s, 1, P_COMFORT) == 210); CHECK(!hasOwnPresets(s, 1));
+  CHECK(!bumpRoomPreset(s, 1, P_COMFORT, 5)); CHECK(roomPreset(s, 1, P_COMFORT) == 210);  // no own presets: nothing to bump
+  setOwnPresets(s, 2, true);
+  CHECK(hasOwnPresets(s, 2)); CHECK(roomPreset(s, 2, P_COMFORT) == 210); CHECK(roomPreset(s, 2, P_ECO) == 180);  // starts from the defaults
+  CHECK(bumpRoomPreset(s, 2, P_COMFORT, 15)); CHECK(roomPreset(s, 2, P_COMFORT) == 225);
+  bumpPreset(s, P_COMFORT, 5);
+  CHECK(roomPreset(s, 1, P_COMFORT) == 215); CHECK(roomPreset(s, 2, P_COMFORT) == 225);  // own values don't follow
+  CHECK(roomPreset(s, 2, P_AWAY) == 160);  // Away is the same for every room
+  bumpRoomPreset(s, 2, P_COMFORT, 1000); CHECK(roomPreset(s, 2, P_COMFORT) == 290);
+  bumpRoomPreset(s, 2, P_ECO, -1000); CHECK(roomPreset(s, 2, P_ECO) == 50);
+  setOwnPresets(s, 2, false);
+  CHECK(!hasOwnPresets(s, 2)); CHECK(roomPreset(s, 2, P_COMFORT) == 215);
+}
+TEST(room_presets_roundtrip) {
+  Settings s = fresh();
+  addRoom(s, "Kitchen"); addRoom(s, "Bathroom");  // ids 2, 3
+  setOwnPresets(s, 3, true); bumpRoomPreset(s, 3, P_COMFORT, 20); bumpRoomPreset(s, 3, P_ECO, 10);
+  CHECK_EQ_STR(encodeRoomPresets(s).c_str(), "3|230|190");
+  Settings t = fresh(); addRoom(t, "Kitchen"); addRoom(t, "Bathroom");
+  CHECK(decodeRoomPresets(t, "3|230|190\n9|200|170"));  // a room gone since is ignored
+  CHECK(roomPreset(t, 3, P_COMFORT) == 230); CHECK(roomPreset(t, 3, P_ECO) == 190); CHECK(!hasOwnPresets(t, 2));
+  CHECK(!decodeRoomPresets(t, "3|abc|190")); CHECK(roomPreset(t, 3, P_COMFORT) == 230);  // malformed: untouched
+  CHECK(decodeRoomPresets(t, "2|999|10"));  // out of range: clamped
+  CHECK(roomPreset(t, 2, P_COMFORT) == 290); CHECK(roomPreset(t, 2, P_ECO) == 50); CHECK(!hasOwnPresets(t, 3));
+  CHECK(decodeRoomPresets(t, "")); CHECK(!hasOwnPresets(t, 2));
+}
+TEST(room_presets_not_inherited) {  // a removed room's id may come back: it starts on the defaults
+  Settings s = fresh();
+  addRoom(s, "Kitchen");
+  setOwnPresets(s, 2, true); bumpRoomPreset(s, 2, P_COMFORT, 20);
+  removeRoom(s, 2); addRoom(s, "Office");
+  CHECK(s.rooms[1].id == 2); CHECK(!hasOwnPresets(s, 2));
+  Settings t = fresh();
+  CHECK(decodeRooms(t, "1:Living room\n2:Kitchen")); CHECK(!hasOwnPresets(t, 2));
+}
 TEST(devices_sanitize_and_migrate) {
   Settings s = fresh();
   addDevice(s, A, "S1"); s.devs[0].room = 7;  // room gone before a power cut
@@ -143,5 +181,6 @@ int main() {
   RUN(settings_rename_rejects_blank); RUN(settings_toggle_link); RUN(settings_preset_clamp); RUN(settings_rooms_roundtrip);
   RUN(settings_decode_garbage_keeps_defaults); RUN(settings_room_label); RUN(settings_sanitize_drops_dangling_link);
   RUN(devices_add_remove); RUN(devices_rooms); RUN(devices_roundtrip); RUN(devices_decode_garbage_keeps); RUN(devices_sanitize_and_migrate);
+  RUN(room_presets_default_and_own); RUN(room_presets_roundtrip); RUN(room_presets_not_inherited);
   return REPORT("test_settings");
 }

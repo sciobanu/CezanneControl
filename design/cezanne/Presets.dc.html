@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cezanne Control presets per room</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0;background:#1c1d22}
+a{color:#ededed}a:hover{color:#ffffff}
+button{font-family:inherit;cursor:pointer}
+button:disabled{cursor:default;opacity:0.35}
+a:focus-visible,button:focus-visible{outline:2px solid #60a5fa;outline-offset:2px}
+.pane{scrollbar-width:thin;scrollbar-color:#3a3c44 transparent}
+.pane::-webkit-scrollbar{width:2px}
+.pane::-webkit-scrollbar-thumb{background:#4a4c55;border-radius:1px}
+</style>
+</helmet>
+<div style="position: relative; width: 480px; height: 480px; box-sizing: border-box; background: #1c1d22; color: #ededed; font-family: Ubuntu, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+  <header style="height: 50px; flex: 0 0 auto; margin: 0 12px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #363941">
+    <sc-if value="{{ isList }}" hint-placeholder-val="{{ true }}">
+      <a href="Settings.dc.html" aria-label="{{ t.backSettings }}" style="width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid #4a4c55; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; text-decoration: none">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+      </a>
+    </sc-if>
+    <sc-if value="{{ isRoom }}" hint-placeholder-val="{{ false }}">
+      <button onClick="{{ goList }}" aria-label="{{ t.backPresets }}" style="width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid #4a4c55; box-sizing: border-box; background: transparent; color: #ededed; display: inline-flex; align-items: center; justify-content: center; padding: 0">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+      </button>
+    </sc-if>
+    <h1 style="margin: 0; font-size: 16px; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ heading }}</h1>
+  </header>
+
+  <div class="pane" style="flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 12px 10px; box-sizing: border-box">
+
+    <sc-if value="{{ isList }}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <h2 style="margin: 6px 2px 0; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; color: #a1a1aa">{{ t.defaults }}</h2>
+        <div style="border-radius: 10px; background: #25262b">
+          <sc-for list="{{ defaultRows }}" as="p" hint-placeholder-count="3">
+            <div style="height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 14px; border-top: {{ p.sep }}">
+              <span style="flex: 1 1 auto; font-size: 15px">{{ p.label }}</span>
+              <button onClick="{{ p.minus }}" aria-label="{{ p.minusAria }}" style="width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid #4a4c55; background: transparent; color: #ededed; font-size: 22px; line-height: 1; padding: 0">−</button>
+              <span style="width: 64px; text-align: center; font-size: 19px; font-weight: 500">{{ p.value }}</span>
+              <button onClick="{{ p.plus }}" aria-label="{{ p.plusAria }}" style="width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid #4a4c55; background: transparent; color: #ededed; font-size: 22px; line-height: 1; padding: 0">+</button>
+            </div>
+          </sc-for>
+        </div>
+        <p style="margin: 0 2px; font-size: 12px; color: #a1a1aa">{{ t.defaultsHint }}</p>
+
+        <h2 style="margin: 8px 2px 0; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; color: #a1a1aa">{{ t.perRoom }}</h2>
+        <div style="border-radius: 10px; background: #25262b">
+          <sc-for list="{{ roomRows }}" as="r" hint-placeholder-count="6">
+            <button onClick="{{ r.open }}" aria-label="{{ r.aria }}" style="width: 100%; height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px; border: 0; border-top: {{ r.sep }}; background: transparent; color: #ededed; text-align: left">
+              <span style="flex: 1 1 auto; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ r.name }}</span>
+              <span style="flex: 0 0 auto; font-size: 11px; font-weight: 500; letter-spacing: 0.04em; padding: 3px 8px; border-radius: 10px; color: {{ r.tagFg }}; background: {{ r.tagBg }}">{{ r.tag }}</span>
+              <span style="flex: 0 0 auto; width: 92px; text-align: right; font-size: 13px; color: {{ r.valueFg }}">{{ r.value }}</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+            </button>
+          </sc-for>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isRoom }}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div role="radiogroup" aria-label="{{ t.source }}" style="margin-top: 6px; height: 44px; display: flex; padding: 3px; border-radius: 22px; background: #25262b; box-sizing: border-box">
+          <button role="radio" aria-checked="{{ useDefChecked }}" onClick="{{ useDefault }}" style="flex: 1 1 0; border: 0; border-radius: 19px; background: {{ defBg }}; color: {{ defFg }}; font-size: 14px; font-weight: 500">{{ t.useDefault }}</button>
+          <button role="radio" aria-checked="{{ useOwnChecked }}" onClick="{{ useOwn }}" style="flex: 1 1 0; border: 0; border-radius: 19px; background: {{ ownBg }}; color: {{ ownFg }}; font-size: 14px; font-weight: 500">{{ t.useOwn }}</button>
+        </div>
+        <div style="border-radius: 10px; background: #25262b">
+          <sc-for list="{{ ownRows }}" as="p" hint-placeholder-count="2">
+            <div style="height: 60px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 14px; border-top: {{ p.sep }}">
+              <span style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px">
+                <span style="font-size: 15px">{{ p.label }}</span>
+                <span style="font-size: 12px; color: #a1a1aa">{{ p.sub }}</span>
+              </span>
+              <sc-if value="{{ p.own }}" hint-placeholder-val="{{ false }}">
+                <button onClick="{{ p.minus }}" aria-label="{{ p.minusAria }}" style="width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid #4a4c55; background: transparent; color: #ededed; font-size: 22px; line-height: 1; padding: 0">−</button>
+                <span style="width: 64px; text-align: center; font-size: 22px; font-weight: 500">{{ p.value }}</span>
+                <button onClick="{{ p.plus }}" aria-label="{{ p.plusAria }}" style="width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid #4a4c55; background: transparent; color: #ededed; font-size: 22px; line-height: 1; padding: 0">+</button>
+              </sc-if>
+              <sc-if value="{{ p.inherited }}" hint-placeholder-val="{{ true }}">
+                <span style="width: 64px; margin-right: 52px; text-align: center; font-size: 22px; font-weight: 500; color: #8b8d96">{{ p.value }}</span>
+              </sc-if>
+            </div>
+          </sc-for>
+        </div>
+        <p style="margin: 0 2px; font-size: 12px; line-height: 1.45; color: #a1a1aa">{{ roomHint }}</p>
+        <p style="margin: 0 2px; font-size: 12px; line-height: 1.45; color: #a1a1aa">{{ t.sharedHint }}</p>
+      </div>
+    </sc-if>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const get = (k) => { try { return window.localStorage.getItem(k); } catch (e) { return null; } };
+    const json = (k) => { try { return JSON.parse(get(k)); } catch (e) { return null; } };
+    const rooms = json('cezanne.rooms');
+    const own = json('cezanne.roomPresets');
+    this.state = {
+      lang: get('cezanne.lang') === 'fr' ? 'fr' : 'en',
+      view: 'list', room: null,
+      rooms: Array.isArray(rooms) && rooms.length ? rooms : this.defaultRooms(),
+      presets: Object.assign({ comfort: 21, eco: 18, antiFreeze: 7, away: 16 }, json('cezanne.presets') || {}),
+      // a room missing here uses the default presets; samples: the bathroom warmer, the bedroom cooler at night
+      own: own && typeof own === 'object' ? own : { r6: { comfort: 23, eco: 19 }, r2: { comfort: 20, eco: 16.5 } }
+    };
+  }
+
+  defaultRooms() {
+    return ['Living room', 'Bedroom 1', 'Bedroom 2', 'Office', 'Kitchen', 'Bathroom'].map((n, i) => ({ id: 'r' + (i + 1), name: n }));
+  }
+  save(key, value) {
+    try { window.localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage unavailable */ }
+  }
+  setShared(field, key, value) {
+    this.save(key, value);
+    this.setState({ [field]: value });
+  }
+
+  renderVals() {
+    const lang = this.state.lang, fr = lang === 'fr';
+    const T = {
+      en: { presets: 'Preset temperatures', backSettings: 'Back to settings', backPresets: 'Back to preset temperatures',
+            defaults: 'DEFAULT PRESETS', perRoom: 'PER ROOM', comfort: 'Comfort', eco: 'Eco', away: 'Away',
+            defaultsHint: 'Used by every room without its own presets. Anti-freeze is fixed at 7.0° by the heaters.',
+            tagDefault: 'DEFAULT', tagOwn: 'OWN', source: 'Presets of this room', useDefault: 'Default presets', useOwn: 'Own presets',
+            fromDefault: 'Default: {v}', defaultWas: 'Default is {v}',
+            hintDefault: '{room} follows the default presets: change them on the previous page.',
+            hintOwn: 'Comfort and Eco for {room} only. Choosing a preset sends these values to each of its heaters.',
+            sharedHint: 'Away and Anti-freeze are the same for every room.',
+            lower: 'Lower {p}', raise: 'Raise {p}', open: '{room}: {src}, {v}' },
+      fr: { presets: 'Températures préréglées', backSettings: 'Retour aux paramètres', backPresets: 'Retour aux températures préréglées',
+            defaults: 'PRÉRÉGLAGES PAR DÉFAUT', perRoom: 'PAR PIÈCE', comfort: 'Confort', eco: 'Éco', away: 'Absence',
+            defaultsHint: 'Utilisés par chaque pièce sans préréglages propres. Le hors-gel est fixé à 7,0° par les chauffages.',
+            tagDefault: 'DÉFAUT', tagOwn: 'PROPRES', source: 'Préréglages de cette pièce', useDefault: 'Par défaut', useOwn: 'Propres',
+            fromDefault: 'Par défaut : {v}', defaultWas: 'Par défaut : {v}',
+            hintDefault: '{room} suit les préréglages par défaut : modifiez-les sur la page précédente.',
+            hintOwn: 'Confort et Éco pour {room} seulement. Choisir un préréglage envoie ces valeurs à chacun de ses chauffages.',
+            sharedHint: 'Absence et Hors-gel sont les mêmes pour toutes les pièces.',
+            lower: 'Baisser {p}', raise: 'Monter {p}', open: '{room} : {src}, {v}' }
+    };
+    const t = T[lang];
+    const ROOM_FR = { 'Living room': 'Salon', 'Bedroom 1': 'Chambre 1', 'Bedroom 2': 'Chambre 2', Office: 'Bureau', Kitchen: 'Cuisine', Bathroom: 'Salle de bain' };
+    const rn = (n) => (fr && ROOM_FR[n]) || n;
+    const fill = (s, o) => s.replace(/\{(\w+)\}/g, (m, k) => (o[k] !== undefined ? o[k] : m));
+    const deg = (v) => (fr ? v.toFixed(1).replace('.', ',') : v.toFixed(1)) + '°';
+    const p = this.state.presets, own = this.state.own;
+    const LIM = { comfort: [5, 29], eco: [5, 25.5], away: [5, 25.5] };
+    const clamp = (k, v) => Math.min(LIM[k][1], Math.max(LIM[k][0], v));
+    const bumpDefault = (k, d) => this.setShared('presets', 'cezanne.presets', Object.assign({}, p, { [k]: clamp(k, p[k] + d) }));
+    const setOwn = (id, v) => {
+      const o = Object.assign({}, own);
+      if (v) o[id] = v; else delete o[id];
+      this.setShared('own', 'cezanne.roomPresets', o);
+    };
+    const view = this.state.view;
+    const room = this.state.rooms.find((r) => r.id === this.state.room);
+    const mine = room ? own[room.id] : null;
+
+    return {
+      t: t,
+      isList: view === 'list', isRoom: view === 'room',
+      heading: view === 'room' && room ? t.presets + ' · ' + rn(room.name) : t.presets,
+      goList: () => this.setState({ view: 'list' }),
+
+      defaultRows: ['comfort', 'eco', 'away'].map((k, i) => ({
+        label: t[k], value: deg(p[k]), sep: i ? '1px solid #33353d' : '0',
+        minusAria: fill(t.lower, { p: t[k].toLowerCase() }), plusAria: fill(t.raise, { p: t[k].toLowerCase() }),
+        minus: () => bumpDefault(k, -0.5), plus: () => bumpDefault(k, 0.5)
+      })),
+      roomRows: this.state.rooms.map((r, i) => {
+        const o = own[r.id];
+        const v = deg(o ? o.comfort : p.comfort) + ' · ' + deg(o ? o.eco : p.eco);
+        return {
+          name: rn(r.name), sep: i ? '1px solid #33353d' : '0', value: v,
+          tag: o ? t.tagOwn : t.tagDefault,
+          tagFg: o ? '#1c1d22' : '#a1a1aa', tagBg: o ? '#ededed' : '#33353d', valueFg: o ? '#ededed' : '#8b8d96',
+          aria: fill(t.open, { room: rn(r.name), src: (o ? t.useOwn : t.useDefault).toLowerCase(), v: v }),
+          open: () => this.setState({ view: 'room', room: r.id })
+        };
+      }),
+
+      useDefChecked: mine ? 'false' : 'true', useOwnChecked: mine ? 'true' : 'false',
+      defBg: mine ? 'transparent' : '#ededed', defFg: mine ? '#a1a1aa' : '#1c1d22',
+      ownBg: mine ? '#ededed' : 'transparent', ownFg: mine ? '#1c1d22' : '#a1a1aa',
+      useDefault: () => room && setOwn(room.id, null),
+      useOwn: () => room && !mine && setOwn(room.id, { comfort: p.comfort, eco: p.eco }),  // starts from the defaults
+      ownRows: ['comfort', 'eco'].map((k, i) => ({
+        label: t[k], sep: i ? '1px solid #33353d' : '0',
+        own: !!mine, inherited: !mine,
+        value: deg(mine ? mine[k] : p[k]),
+        sub: mine ? fill(t.defaultWas, { v: deg(p[k]) }) : fill(t.fromDefault, { v: deg(p[k]) }),
+        minusAria: fill(t.lower, { p: t[k].toLowerCase() }), plusAria: fill(t.raise, { p: t[k].toLowerCase() }),
+        minus: () => mine && setOwn(room.id, Object.assign({}, mine, { [k]: clamp(k, mine[k] - 0.5) })),
+        plus: () => mine && setOwn(room.id, Object.assign({}, mine, { [k]: clamp(k, mine[k] + 0.5) }))
+      })),
+      roomHint: room ? fill(mine ? t.hintOwn : t.hintDefault, { room: rn(room.name) }) : ''
+    };
+  }
+}
+</script>
+</body>
+</html>

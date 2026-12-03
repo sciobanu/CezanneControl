@@ -23,6 +23,7 @@ char ids[MAX_DEVS][DEV_ID]; int nids = 0;            // the added heaters, guard
 DevPoll snap[MAX_DEVS]; int nsnap = 0; bool snapNew = false;  // guarded by mtx
 Found list[MAX_DEVS * 2]; int nlist = 0; bool listNew = false;  // Add heater answer, guarded by mtx
 volatile bool listNow = false;       // Add heater: read the account's heaters
+volatile bool paused = false;        // Weather page on screen: no Tuya requests (queued commands still go out)
 char uid[40] = "";                   // the account, from the poll answer (task only)
 volatile uint32_t touchAt = 0;
 volatile bool hold = false;  // finger on the dial / ±
@@ -170,12 +171,24 @@ void markOffline(DevPoll *last, int n, uint32_t &done) {
 void taskFn(void *) {
   uint32_t pollAt = 0, done = 0, wifiUpAt = 0, seenTouch = touchAt;
   int fails = 0;
-  bool wifiWasUp = false, timeLate = false;
+  bool wifiWasUp = false, timeLate = false, wasPaused = false;
   static DevPoll last[MAX_DEVS], got[MAX_DEVS];
   int nlast = 0;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(50));
     if (WiFi.status() != WL_CONNECTED) { wifiWasUp = false; continue; }  // the No Wi-Fi screen covers this
+    if (paused) {
+      xSemaphoreTake(mtx, portMAX_DELAY);
+      bool idle = queue.n == 0;
+      xSemaphoreGive(mtx);
+      if (idle) {
+        if (!wasPaused) { wasPaused = true; Serial.println("[tuya] paused (weather page)"); }
+        continue;
+      }
+    } else if (wasPaused) {  // back on the panel: fresh state at once
+      wasPaused = false; pollAt = millis();
+      Serial.println("[tuya] resumed");
+    }
     if (!wifiWasUp) { wifiWasUp = true; wifiUpAt = millis(); }
     if (time(nullptr) < 1700000000) {  // signing needs real time: no NTP usually means no internet
       if (!timeLate && timeWaitExpired(wifiUpAt, millis())) { timeLate = true; status = CS_ERROR; markOffline(last, nlast, done); }
@@ -278,6 +291,7 @@ bool cloudTakeList(Found *out, int &n) {
   return fresh;
 }
 void cloudTouch(uint32_t lastTouch, bool holdTemp) { cloud::touchAt = lastTouch; cloud::hold = holdTemp; }
+void cloudPause(bool on) { cloud::paused = on; }  // true while the Weather page is on screen
 CloudStatus cloudState() { return cloud::status; }
 uint32_t cloudCalls() { return cloud::calls; }
 void cloudPollNow() { cloud::pollNow = true; }

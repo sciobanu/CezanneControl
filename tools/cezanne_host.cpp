@@ -54,6 +54,7 @@ int main(int argc, char **argv) {
   }
   // settings sub-screens, keyboard and a multi-room Main (EN + FR)
   addRoom(ui::cfg, "Kitchen"); addRoom(ui::cfg, "Guest bedroom upstairs");
+  setOwnPresets(ui::cfg, 2, true); bumpRoomPreset(ui::cfg, 2, P_COMFORT, 20); ui::preRoom = 2;
   addDevice(ui::cfg, "devfake01xxxxxxxxxxxxx", "Radiateur Salon2"); setDevRoom(ui::cfg, "devfake01xxxxxxxxxxxxx", 1);
   addDevice(ui::cfg, "devfake02xxxxxxxxxxxxx", "Radiateur Chambre1");
   ui::syncRooms();
@@ -62,12 +63,15 @@ int main(int argc, char **argv) {
   for (int lang = 0; lang < 2; lang++) {
     ui::fr = lang; const char *l = lang ? "fr" : "en";
     struct { const char *name; ui::Screen sc; } subs[] = {
-      {"settings_list", ui::SETTINGS}, {"rooms", ui::S_ROOMS}, {"heater", ui::S_HEATER}, {"presets", ui::S_PRESETS},
+      {"settings_list", ui::SETTINGS}, {"rooms", ui::S_ROOMS}, {"heater", ui::S_HEATER}, {"presets", ui::S_PRESETS}, {"room_presets", ui::S_ROOMPRE},
       {"device", ui::S_DEVICE}, {"about", ui::S_ABOUT}, {"language", ui::S_LANG}, {"main_rooms", ui::MAIN}};
     for (auto &sb : subs) {
       ui::screen = sb.sc; ui::pane = 0; ui::draw(buf);
       snprintf(p, sizeof p, "%s/%s_%s.ppm", dir, sb.name, l); save(p);
     }
+    ui::screen = ui::S_ROOMPRE; ui::preRoom = 1; ui::draw(buf);  // a room on the default presets
+    snprintf(p, sizeof p, "%s/room_presets_default_%s.ppm", dir, l); save(p);
+    ui::preRoom = 2;
     ui::screen = ui::S_ROOMS;
     ui::openKeyboard(ui::KB_ROOM, ui::S().roomNameT, roomLabel("Living room", ui::fr), NAME_CHARS);
     ui::draw(buf); snprintf(p, sizeof p, "%s/keyboard_%s.ppm", dir, l); save(p);

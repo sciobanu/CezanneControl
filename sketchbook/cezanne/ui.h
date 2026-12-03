@@ -47,7 +47,7 @@ struct Heater { char id[DEV_ID]; HeaterState s; bool targetKnown; bool awaySaved
 Heater heaters[MAX_DEVS];
 int nheaters = 0;
 
-enum Screen { MAIN, SETTINGS, S_ROOMS, S_HEATER, S_PRESETS, S_WIFI, S_ABOUT, S_WEATHER, WEATHER, S_LANG, S_DEVICE, S_ADD };
+enum Screen { MAIN, SETTINGS, S_ROOMS, S_HEATER, S_PRESETS, S_WIFI, S_ABOUT, S_WEATHER, WEATHER, S_LANG, S_DEVICE, S_ADD, S_ROOMPRE };
 Screen screen = MAIN;
 bool fr = false;          // language
 int sel = 0;              // selected room
@@ -359,13 +359,14 @@ void setTempH(int k, int t10) { issue(forDev(cmdInt("temp_set", t10), cfg.devs[k
 const char *connText(CloudStatus c) {
   return c == CS_OK ? L().tuyaOk : c == CS_ERROR ? L().tuyaErr : c == CS_STARTING ? L().tuyaStarting : L().tuyaNone;
 }
-// Preset = mode, then the preset temperature from Settings (Anti-freeze: mode only, fixed 7 °C).
+// Preset = mode, then the preset temperature of the heater's room (its own, else the default; Anti-freeze:
+// mode only, fixed 7 °C).
 void presetHeater(int k, HMode m) {
   Heater &h = heaters[k];
   if (!h.s.on) setOnH(k, true);
   setModeH(k, dpFromMode(m));
-  if (m == HMode::Comfort) setTempH(k, cfg.preset[P_COMFORT]);
-  else if (m == HMode::Eco) setTempH(k, cfg.preset[P_ECO]);
+  if (m == HMode::Comfort) setTempH(k, roomPreset(cfg, cfg.devs[k].room, P_COMFORT));
+  else if (m == HMode::Eco) setTempH(k, roomPreset(cfg, cfg.devs[k].room, P_ECO));
   else if (m == HMode::AntiFreeze) { h.s.target = 7.0f; h.targetKnown = true; }  // fixed by the heater
 }
 void presetRoom(Room &r, HMode m) {
@@ -691,17 +692,19 @@ void drawMain() {
 // ---------------- settings screens ----------------
 struct SLang {
   const char *roomsN, *addRoom, *newRoom, *tuyaCloud, *test, *testing, *okStatus, *perRoom, *noRoom, *heaterFallback;
-  const char *away, *reset, *fixed, *presetHint;
+  const char *away;
   const char *connected, *connecting, *scan, *scanning, *password, *cancel, *connect, *current, *secured, *open, *couldnt;
   const char *device, *screenL, *firmware, *heaters, *source, *restart, *restarting, *roomNameT, *ok, *space;
   const char *notConnected, *scanFailed;
   const char *grpHome, *grpPanel, *grpSystem, *devices, *oneHeater, *withoutRoom;
   const char *nHeaters, *noHeaters, *addHeater, *addTitle, *addHint, *looking, *listFailed, *noneOnAccount, *add, *added;
   const char *roomH, *removeHeater, *roleHeater, *online, *tryAgain;
+  const char *defaultPresets, *perRoomP, *defaultsHint1, *defaultsHint2, *tagDefault, *tagOwn, *useDefault, *useOwn;
+  const char *fromDefault, *defaultIs, *hintDefault1, *hintDefault2, *hintOwn1, *hintOwn2, *sharedHint;
 };
 const SLang SEN = {"%d rooms", "Add room", "Room %d", "Tuya cloud", "Test", "Testing…", "Connected · %s",
   "HEATERS", "No room", "Heater",
-  "Away", "Reset to defaults", "fixed", "Applied the next time you choose a preset.",
+  "Away",
   "Connected · signal strong", "Connecting…", "Scan", "Scanning…", "Password for %s", "Cancel", "Connect", "Connected",
   "Secured", "Open", "Couldn't connect to %s",
   "Device", "Screen", "Firmware", "Heaters", "Source", "Restart panel", "Restarting…", "Room name", "OK", "space",
@@ -709,10 +712,15 @@ const SLang SEN = {"%d rooms", "Add room", "Room %d", "Tuya cloud", "Test", "Tes
   "HOME", "PANEL", "CONNECTION AND SYSTEM", "Devices", "1 heater", "%s · %d without room",
   "%d heaters", "No heater", "Add heater", "Add a heater", "Heaters on your Tuya account. Add one, then choose its room.",
   "Looking for heaters…", "Couldn't reach the Tuya cloud", "No heater on this Tuya account", "Add", "Added",
-  "ROOM", "Remove heater", "Follows its room's target and mode. A room's heaters are set one after another.", "Online", "Try again"};
+  "ROOM", "Remove heater", "Follows its room's target and mode. A room's heaters are set one after another.", "Online", "Try again",
+  "DEFAULT PRESETS", "PER ROOM", "Used by every room without its own presets.", "Anti-freeze is fixed at 7.0° by the heaters.",
+  "DEFAULT", "OWN", "Default presets", "Own presets", "Default: %s", "Default is %s",
+  "%s follows the default presets.", "Change them on the previous page.",
+  "Comfort and Eco for %s only.", "Choosing a preset sends these values to each of its heaters.",
+  "Away and Anti-freeze are the same for every room."};
 const SLang SFR = {"%d pièces", "Ajouter une pièce", "Pièce %d", "Cloud Tuya", "Tester", "Test en cours…",
   "Connecté · %s", "CHAUFFAGES", "Aucune pièce", "Chauffage",
-  "Absent", "Valeurs par défaut", "fixe", "Appliqué au prochain choix de préréglage.",
+  "Absent",
   "Connecté · signal fort", "Connexion…", "Chercher", "Recherche…", "Mot de passe pour %s", "Annuler", "Connecter", "Connecté",
   "Sécurisé", "Ouvert", "Connexion impossible à %s",
   "Appareil", "Écran", "Logiciel", "Chauffages", "Code source", "Redémarrer", "Redémarrage…", "Nom de la pièce", "OK", "espace",
@@ -720,7 +728,12 @@ const SLang SFR = {"%d pièces", "Ajouter une pièce", "Pièce %d", "Cloud Tuya"
   "MAISON", "PANNEAU", "CONNEXION ET SYSTÈME", "Appareils", "1 chauffage", "%s · %d sans pièce",
   "%d chauffages", "Aucun chauffage", "Ajouter un chauffage", "Ajouter un chauffage", "Chauffages de votre compte Tuya. Ajoutez-en un, puis choisissez sa pièce.",
   "Recherche des chauffages…", "Cloud Tuya injoignable", "Aucun chauffage sur ce compte Tuya", "Ajouter", "Ajouté",
-  "PIÈCE", "Retirer le chauffage", "Suit la consigne et le mode de sa pièce. Les chauffages d’une pièce sont réglés l’un après l’autre.", "En ligne", "Réessayer"};
+  "PIÈCE", "Retirer le chauffage", "Suit la consigne et le mode de sa pièce. Les chauffages d’une pièce sont réglés l’un après l’autre.", "En ligne", "Réessayer",
+  "PRÉRÉGLAGES PAR DÉFAUT", "PAR PIÈCE", "Utilisés par chaque pièce sans préréglages propres.", "Le hors-gel est fixé à 7,0° par les chauffages.",
+  "DÉFAUT", "PROPRES", "Par défaut", "Propres", "Par défaut : %s", "Par défaut : %s",
+  "%s suit les préréglages par défaut.", "Modifiez-les sur la page précédente.",
+  "Confort et Éco pour %s seulement.", "Choisir un préréglage envoie ces valeurs à chacun de ses chauffages.",
+  "Absent et Hors-gel sont les mêmes pour toutes les pièces."};
 inline const SLang &S() { return fr ? SFR : SEN; }
 
 struct WLang {
@@ -748,7 +761,7 @@ inline const WLang &WX() { return fr ? WFR : WEN; }
 
 // Touch areas registered while a settings screen or the keyboard is drawn (taps act on release).
 enum Act : uint8_t { A_NONE, A_BACK, A_LANG, A_OPEN, A_ROOM_EDIT, A_ROOM_DEL, A_ROOM_ADD, A_TEST, A_DEV_OPEN, A_DEV_ROOM, A_DEV_DEL, A_DEV_ADD, A_ADD_PICK,
-  A_PRESET_MINUS, A_PRESET_PLUS, A_PRESET_RESET, A_RESTART,
+  A_PRESET_MINUS, A_PRESET_PLUS, A_PRE_ROOM, A_PRE_SRC, A_ROOM_PRE_MINUS, A_ROOM_PRE_PLUS, A_RESTART,
   A_KB_KEY, A_KB_SHIFT, A_KB_PAGE, A_KB_SPACE, A_KB_BKSP, A_KB_OK, A_KB_CANCEL, A_KB_SHOW, A_WIFI_SCAN, A_WIFI_NET,
   A_WX_CHANGE, A_WX_PICK, A_WX_UNIT };
 struct Hit { Rect r; uint8_t act; int arg; };
@@ -1083,36 +1096,98 @@ void drawAddHeater() {
   paneEnd(y - 6);
 }
 
+uint8_t preRoom = 0;  // room shown on S_ROOMPRE
+
+// One preset row: label (and a second line), then − value + when adjustable, else the value in grey.
+void presetRow(float y, float h, const char *lab, const char *sub, int value10, bool adjustable, int actMinus, int actPlus, int kind) {
+  float cy = y + h / 2;
+  char b[16];
+  if (sub) { text(F_R15, 26, midBase(cy - 9, 15), lab, C_TEXT); text(F_R12, 26, midBase(cy + 10, 12), sub, C_LABEL); }
+  else text(F_R15, 26, midBase(cy, 15), lab, C_TEXT);
+  deg(b, value10 / 10.0f);
+  if (!adjustable) { textC(F_M22, 22, 370, cy, b, C_LABEL); return; }
+  circle(302, cy, 22, false, 0, 1.5f, C_BORDER);
+  textC(F_R26, 22, 302, cy, "−", C_TEXT);
+  textC(F_M22, 22, 370, cy, b, C_TEXT);
+  circle(438, cy, 22, false, 0, 1.5f, C_BORDER);
+  textC(F_R26, 22, 438, cy, "+", C_TEXT);
+  addHit(280, cy - 22, 44, 44, actMinus, kind);
+  addHit(416, cy - 22, 44, 44, actPlus, kind);
+}
+float sectionLabel(float y, const char *s) {
+  text(F_M12, 14, topBase(y, 12), s, C_LABEL, 0.96f);
+  return y + lineH(12) + 2 + 6;
+}
+
+// Settings › Preset temperatures: the default presets, then each room on the defaults or its own.
 void drawPresets() {
   subHeader(L().presets);
-  float y = paneBegin();
-  struct { const char *lab; int kind; } rows[4] = {{L().comfort, P_COMFORT}, {L().eco, P_ECO}, {L().antiFreeze, -1}, {S().away, P_AWAY}};
-  char b[16];
-  for (int i = 0; i < 4; i++, y += 66) {
-    float cy = y + 30;
-    rrect(12, y, 456, 60, 10, true, C_CARD);
-    text(F_R15, 26, midBase(cy, 15), rows[i].lab, C_TEXT);
-    if (rows[i].kind < 0) {  // Anti-freeze: fixed by the heater
-      deg(b, 7.0f);
-      textC(F_M22, 22, 370, cy, b, C_LABEL);
-      textC(F_R12, 12, 438, cy, S().fixed, C_LABEL);
-      continue;
-    }
-    deg(b, cfg.preset[rows[i].kind] / 10.0f);
-    circle(302, cy, 22, false, 0, 1.5f, C_BORDER);
-    textC(F_R26, 22, 302, cy, "−", C_TEXT);
-    textC(F_M22, 22, 370, cy, b, C_TEXT);
-    circle(438, cy, 22, false, 0, 1.5f, C_BORDER);
-    textC(F_R26, 22, 438, cy, "+", C_TEXT);
-    addHit(280, cy - 22, 44, 44, A_PRESET_MINUS, rows[i].kind);
-    addHit(416, cy - 22, 44, 44, A_PRESET_PLUS, rows[i].kind);
+  float y = sectionLabel(paneBegin() + 4, S().defaultPresets);
+  struct { const char *lab; PresetKind kind; } rows[3] = {{L().comfort, P_COMFORT}, {L().eco, P_ECO}, {S().away, P_AWAY}};
+  rrect(12, y, 456, 3 * 52, 10, true, C_CARD);
+  for (int i = 0; i < 3; i++) {
+    if (i) hline(12, 468, (int)(y + i * 52), C_LINE);
+    presetRow(y + i * 52, 52, rows[i].lab, nullptr, cfg.preset[rows[i].kind], true, A_PRESET_MINUS, A_PRESET_PLUS, rows[i].kind);
   }
-  text(F_R12, 14, topBase(y, 12), S().presetHint, C_LABEL);
-  y += lineH(12) + 10;
-  float bw = 32 + textW(F_R13, S().reset);
-  outlinedPill(12, y, bw, 44, F_R13, 13, S().reset, true);
-  addHit(12, y, bw, 44, A_PRESET_RESET);
-  paneEnd(y + 44);
+  y += 3 * 52 + 6;
+  text(F_R12, 14, topBase(y, 12), S().defaultsHint1, C_LABEL); y += lineH(12) + 2;
+  text(F_R12, 14, topBase(y, 12), S().defaultsHint2, C_LABEL); y += lineH(12) + 12;
+  y = sectionLabel(y, S().perRoomP);
+  rrect(12, y, 456, nrooms * 48, 10, true, C_CARD);
+  char c[16], e[16], v[40], nm[64];
+  for (int i = 0; i < nrooms; i++, y += 48) {
+    uint8_t id = rooms[i].id;
+    bool own = hasOwnPresets(cfg, id);
+    float cy = y + 24;
+    if (i) hline(12, 468, (int)y, C_LINE);
+    deg(c, roomPreset(cfg, id, P_COMFORT) / 10.0f); deg(e, roomPreset(cfg, id, P_ECO) / 10.0f);
+    snprintf(v, sizeof v, "%s · %s", c, e);
+    float vw = textW(F_R13, v);
+    text(F_R13, 430 - vw, midBase(cy, 13), v, own ? C_TEXT : C_LABEL);
+    const char *tag = own ? S().tagOwn : S().tagDefault;
+    float tw = textW(F_R11, tag, 0.44f) + 16, tx = 430 - vw - 10 - tw;
+    rrect(tx, cy - 10, tw, 20, 10, true, own ? C_TEXT : 0x33353d);
+    text(F_R11, tx + 8, midBase(cy, 11), tag, own ? C_BG : C_LABEL, 0.44f);
+    fitText(F_R15, roomName(rooms[i]), tx - 12 - 26, nm, sizeof nm);
+    text(F_R15, 26, midBase(cy, 15), nm, C_TEXT);
+    icon(I_chev16, 442, cy - 8, C_LABEL);
+    addHit(12, y, 456, 48, A_PRE_ROOM, id);
+  }
+  paneEnd(y);
+}
+
+// One room's presets: on the defaults (shown in grey) or its own Comfort and Eco.
+void drawRoomPresets() {
+  char title[96], fit[96];
+  snprintf(title, sizeof title, "%s · %s", L().presets, roomNameById(preRoom));
+  fitText(F_B16, title, 400, fit, sizeof fit);
+  subHeader(fit);
+  bool own = hasOwnPresets(cfg, preRoom);
+  float y = paneBegin() + 4;
+  rrect(12, y, 456, 44, 22, true, C_CARD);
+  rrect(own ? 240 : 15, y + 3, 225, 38, 19, true, C_TEXT);
+  textC(F_R14, 14, 127.5f, y + 22, S().useDefault, own ? C_LABEL : C_BG);
+  textC(F_R14, 14, 352.5f, y + 22, S().useOwn, own ? C_BG : C_LABEL);
+  addHit(12, y, 228, 44, A_PRE_SRC, 0);
+  addHit(240, y, 228, 44, A_PRE_SRC, 1);
+  y += 44 + 8;
+  rrect(12, y, 456, 120, 10, true, C_CARD);
+  hline(12, 468, (int)(y + 60), C_LINE);
+  const char *labs[2] = {L().comfort, L().eco};
+  char d[16], sub[48];
+  for (int i = 0; i < 2; i++) {
+    PresetKind k = (PresetKind)i;
+    deg(d, cfg.preset[k] / 10.0f);
+    snprintf(sub, sizeof sub, own ? S().defaultIs : S().fromDefault, d);
+    presetRow(y + i * 60, 60, labs[i], sub, roomPreset(cfg, preRoom, k), own, A_ROOM_PRE_MINUS, A_ROOM_PRE_PLUS, k);
+  }
+  y += 120 + 10;
+  char l1[128];
+  snprintf(l1, sizeof l1, own ? S().hintOwn1 : S().hintDefault1, roomNameById(preRoom));
+  text(F_R12, 14, topBase(y, 12), l1, C_LABEL); y += lineH(12) + 2;
+  text(F_R12, 14, topBase(y, 12), own ? S().hintOwn2 : S().hintDefault2, C_LABEL); y += lineH(12) + 10;
+  text(F_R12, 14, topBase(y, 12), S().sharedHint, C_LABEL); y += lineH(12);
+  paneEnd(y);
 }
 
 void drawAbout() {
@@ -1236,7 +1311,9 @@ void act(int a, int arg) {
     case A_BACK:
       if (screen == S_HEATER && env.test != T_RUNNING) env.test = T_IDLE;  // a stale result would outlive a recovery
       if (screen == S_WEATHER) { search = SR_IDLE; nplaces = 0; }  // results are not kept
-      screen = screen == SETTINGS || screen == WEATHER ? MAIN : screen == S_DEVICE || screen == S_ADD ? S_HEATER : SETTINGS; pane = 0;
+      screen = screen == SETTINGS || screen == WEATHER ? MAIN : screen == S_DEVICE || screen == S_ADD ? S_HEATER
+             : screen == S_ROOMPRE ? S_PRESETS : SETTINGS;
+      pane = 0;
       break;
     case A_LANG: if (fr != (arg == 1)) { fr = arg == 1; langChanged = true; } break;
     case A_OPEN: screen = (Screen)arg; pane = 0; break;
@@ -1272,13 +1349,12 @@ void act(int a, int arg) {
       break;
     case A_PRESET_MINUS: bumpPreset(cfg, (PresetKind)arg, -5); settingsChanged = true; break;
     case A_PRESET_PLUS: bumpPreset(cfg, (PresetKind)arg, 5); settingsChanged = true; break;
-    case A_PRESET_RESET: {
-      Settings d;
-      settingsDefaults(d, "", "");
-      memcpy(cfg.preset, d.preset, sizeof cfg.preset);
-      settingsChanged = true;
+    case A_PRE_ROOM: preRoom = (uint8_t)arg; screen = S_ROOMPRE; pane = 0; break;
+    case A_PRE_SRC:
+      if (hasOwnPresets(cfg, preRoom) != (arg == 1)) { setOwnPresets(cfg, preRoom, arg == 1); settingsChanged = true; }
       break;
-    }
+    case A_ROOM_PRE_MINUS: if (bumpRoomPreset(cfg, preRoom, (PresetKind)arg, -5)) settingsChanged = true; break;
+    case A_ROOM_PRE_PLUS: if (bumpRoomPreset(cfg, preRoom, (PresetKind)arg, 5)) settingsChanged = true; break;
     case A_RESTART: restartRequested = true; break;
     case A_KB_KEY: { const char *k = KB_KEYS[kb.page][arg / 10][arg % 10]; if (k) kb.type(k); break; }
     case A_KB_SHIFT: kb.shift(); break;
@@ -1460,6 +1536,7 @@ void draw(uint16_t *buffer) {
   else if (screen == S_ROOMS) drawRooms();
   else if (screen == S_HEATER) drawHeater();
   else if (screen == S_PRESETS) drawPresets();
+  else if (screen == S_ROOMPRE) drawRoomPresets();
   else if (screen == S_WIFI) drawWifi();
   else if (screen == S_ABOUT) drawAbout();
   else if (screen == S_LANG) drawLanguage();
@@ -1473,7 +1550,7 @@ void draw(uint16_t *buffer) {
 }
 
 // ---------------- touch ----------------
-enum Drag { D_NONE, D_LIST, D_DIAL, D_MINUS, D_PLUS, D_OTHER, D_TAP };
+enum Drag { D_NONE, D_LIST, D_DIAL, D_MINUS, D_PLUS, D_OTHER, D_TAP, D_WX };  // D_WX: any touch on Weather
 Drag drag = D_NONE;
 int downX, downY;
 float scrollStart;
@@ -1530,7 +1607,8 @@ void touch(bool down, int x, int y, uint32_t now) {
   if (down && !was) {
     lastTouch = now;
     downX = x; downY = y; downAt = lastRep = now;
-    if (kbOpen || screen != MAIN) { drag = D_TAP; scrollStart = pane; moved = false; }
+    if (screen == WEATHER && !kbOpen) drag = D_WX;  // any touch goes back to Main, on release
+    else if (kbOpen || screen != MAIN) { drag = D_TAP; scrollStart = pane; moved = false; }
     else if (env.offline) pressNoWifi(x, y);
     else pressMain(x, y);
   } else if (down) {
@@ -1563,6 +1641,7 @@ void touch(bool down, int x, int y, uint32_t now) {
       float within = downY - BODY_TOP + listScroll - i * (CARD_H + CARD_GAP);
       if (i >= 0 && i < nrooms && within < CARD_H && i != sel) { sel = i; settingsChanged = true; dirty = true; }  // selId is saved
     } else if ((drag == D_MINUS || drag == D_PLUS) && !repeated) step(drag == D_MINUS ? -0.5f : 0.5f);
+    else if (drag == D_WX) { screen = MAIN; dirty = true; }
     drag = D_NONE;
   }
   holdTemp = down && (drag == D_DIAL || drag == D_MINUS || drag == D_PLUS);

@@ -3,6 +3,7 @@
 // Pure C++: builds on the PC for tests and on the ESP32.
 #pragma once
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 #include <string>
@@ -10,7 +11,7 @@
 const int MAX_ROOMS = 8, NAME_CHARS = 20, NAME_BYTES = 48, SSID_BYTES = 33, PASS_BYTES = 64;
 const int DEV_ID = 24, DEV_NAME = 48, MAX_DEVS = 8;  // Tuya device ids are 22 characters
 
-struct RoomCfg { uint8_t id; char name[NAME_BYTES]; };
+struct RoomCfg { uint8_t id; char name[NAME_BYTES]; int16_t own[2]; };  // own: Comfort, Eco °C x10; 0 = default presets
 struct DevCfg { char id[DEV_ID]; char name[DEV_NAME]; uint8_t room; };  // a heater; room 0 = none
 enum PresetKind : uint8_t { P_COMFORT, P_ECO, P_AWAY };
 
@@ -66,6 +67,7 @@ inline bool addRoom(Settings &s, const char *name) {
   static_assert(MAX_ROOMS < 255, "room ids are uint8_t");
   if (top >= 255) return false;
   RoomCfg &r = s.rooms[s.n++];
+  r = RoomCfg{};
   r.id = (uint8_t)(top + 1);
   copyUtf8(r.name, name, NAME_BYTES);
   return true;
@@ -109,6 +111,61 @@ inline void bumpPreset(Settings &s, PresetKind k, int d10) {
 }
 
 // NVS "rooms" value: one "id:name" per line.
+// ---- preset temperatures per room: Comfort and Eco can be the room's own; Away is the same everywhere ----
+inline bool hasOwnPresets(const Settings &s, uint8_t room) {
+  int i = roomIndex(s, room);
+  return i >= 0 && s.rooms[i].own[0] > 0;
+}
+// The preset a room uses (°C x10): its own Comfort / Eco when set, else the default.
+inline int roomPreset(const Settings &s, uint8_t room, PresetKind k) {
+  int i = roomIndex(s, room);
+  if (k != P_AWAY && i >= 0 && s.rooms[i].own[0] > 0) return s.rooms[i].own[k];
+  return s.preset[k];
+}
+// Own presets on: they start from the defaults; off: the room follows the defaults again.
+inline void setOwnPresets(Settings &s, uint8_t room, bool on) {
+  int i = roomIndex(s, room);
+  if (i < 0 || on == (s.rooms[i].own[0] > 0)) return;
+  s.rooms[i].own[0] = on ? s.preset[P_COMFORT] : 0;
+  s.rooms[i].own[1] = on ? s.preset[P_ECO] : 0;
+}
+inline int16_t clampPreset(PresetKind k, int v) {
+  int lo, hi;
+  presetRange(k, lo, hi);
+  return (int16_t)(v < lo ? lo : v > hi ? hi : v);
+}
+// Changes a room's own Comfort or Eco; false when the room uses the defaults.
+inline bool bumpRoomPreset(Settings &s, uint8_t room, PresetKind k, int d10) {
+  int i = roomIndex(s, room);
+  if (i < 0 || k == P_AWAY || s.rooms[i].own[0] <= 0) return false;
+  s.rooms[i].own[k] = clampPreset(k, s.rooms[i].own[k] + d10);
+  return true;
+}
+// NVS "rPre": one "id|comfort|eco" (°C x10) per room with own presets.
+inline std::string encodeRoomPresets(const Settings &s) {
+  std::string v;
+  for (int i = 0; i < s.n; i++) {
+    if (s.rooms[i].own[0] <= 0) continue;
+    if (!v.empty()) v += '\n';
+    v += std::to_string(s.rooms[i].id) + "|" + std::to_string(s.rooms[i].own[0]) + "|" + std::to_string(s.rooms[i].own[1]);
+  }
+  return v;
+}
+// Parses an encodeRoomPresets value (rooms no longer there are skipped, values clamped); malformed: false, s untouched.
+inline bool decodeRoomPresets(Settings &s, const char *v) {
+  int16_t own[MAX_ROOMS][2] = {};
+  for (const char *p = v ? v : ""; *p;) {
+    int id, c, e, used = 0;
+    if (sscanf(p, "%d|%d|%d%n", &id, &c, &e, &used) != 3 || (p[used] && p[used] != '\n')) return false;
+    int i = roomIndex(s, (uint8_t)id);
+    if (id > 0 && id < 256 && i >= 0) { own[i][0] = clampPreset(P_COMFORT, c); own[i][1] = clampPreset(P_ECO, e); }
+    p += used;
+    if (*p) p++;
+  }
+  for (int i = 0; i < s.n; i++) { s.rooms[i].own[0] = own[i][0]; s.rooms[i].own[1] = own[i][1]; }
+  return true;
+}
+
 inline std::string encodeRooms(const Settings &s) {
   std::string v;
   for (int i = 0; i < s.n; i++) {
@@ -140,6 +197,7 @@ inline bool decodeRooms(Settings &s, const char *v) {
     for (int i = 0; i < n; i++) if (tmp[i].id == id) return false;
     std::string name(colon + 1, p + len - (colon + 1));
     if (name.empty() || blankName(name.c_str())) return false;
+    tmp[n] = RoomCfg{};
     tmp[n].id = (uint8_t)id;
     copyUtf8(tmp[n].name, name.c_str(), NAME_BYTES);
     n++;

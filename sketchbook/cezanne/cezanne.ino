@@ -77,6 +77,7 @@ void loadAway() {
 void loadSettings() {
   settingsDefaults(ui::cfg, WIFI_SSID, WIFI_PASSWORD);
   decodeRooms(ui::cfg, prefs.getString("rooms", "").c_str());  // absent or malformed: the default room
+  decodeRoomPresets(ui::cfg, prefs.getString("rPre", "").c_str());  // rooms with their own Comfort / Eco
   if (prefs.isKey("link")) ui::cfg.link = prefs.getUChar("link", 1);
   bool migrate = !prefs.isKey("devs");  // first start with Devices: the built-in heater, in its old room
   if (migrate) migrateLink(ui::cfg, TUYA_DEVICE_ID);
@@ -102,6 +103,7 @@ void loadSettings() {
 void saveSettings() {
   prefs.putString("rooms", encodeRooms(ui::cfg).c_str());
   prefs.putString("devs", encodeDevices(ui::cfg).c_str());
+  prefs.putString("rPre", encodeRoomPresets(ui::cfg).c_str());
   for (int k = 0; k < 3; k++) prefs.putShort(PRESET_KEYS[k], ui::cfg.preset[k]);
   prefs.putUChar("selId", ui::rooms[ui::sel].id);
 }
@@ -349,6 +351,7 @@ void loop() {
   CloudStatus cs = cloudState();
   if (cs != ui::cloudStatus) { ui::cloudStatus = cs; ui::dirty = true; }
   cloudTouch(ui::lastTouch, ui::holdTemp);
+  cloudPause(ui::screen == ui::WEATHER);
 
   if (ui::dirty) {
     ui::draw(cv->getFramebuffer());

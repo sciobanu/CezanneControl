@@ -12,11 +12,13 @@ Waveshare ESP32-S3-Touch-LCD-4B (480×480 IPS, capacitive touch).
 - Real heater control through the Tuya Cloud OpenAPI: on/off, Comfort / Eco / Anti-freeze
   presets (the heater remembers a temperature for each mode), dial and ± target in 0.5 °C steps
 - Several heaters per room: a room command goes to each of its heaters, one after another
+- Preset temperatures per room: a room can have its own Comfort and Eco, or follow the defaults
 - Away mode: switches every heater in a room to Eco and restores each one's previous state; survives
   reboots; any manual change cancels it
 - Changes made in the Smart Life app or on the heater show up on the panel
 - Adaptive polling (15 s while in use, 3 min idle), one call for every heater, to stay inside the free
-  Tuya trial quota (30,000 API calls/month); adding heaters doesn't add calls
+  Tuya trial quota (30,000 API calls/month); adding heaters doesn't add calls, and the Weather page
+  pauses Tuya requests
 - The touchscreen never blocks: HTTPS runs in a FreeRTOS task on the second core, with
   optimistic UI updates and a debounced command queue
 - Command feedback on the board's speaker: a short tick when a command is sent, a double chime when the
@@ -36,8 +38,10 @@ down, Tuya cloud unreachable, heater in no room) show in orange.
   lists the heaters on the Tuya account; open a heater to choose its room or remove it. A room can
   have several heaters; it shows its first online heater. Rooms without a heater show NO HEATER and
   send nothing.
-- **Preset temperatures**: Comfort (5–29 °C), Eco and Away (5–25.5 °C); Anti-freeze is fixed at 7 °C
-  by the heater. Choosing a preset sends the mode, then the preset temperature; Away uses Eco.
+- **Preset temperatures**: default Comfort (5–29 °C), Eco and Away (5–25.5 °C); Anti-freeze is fixed at
+  7 °C by the heaters. A room can have its own Comfort and Eco (they start from the defaults); rooms
+  without them follow the defaults. Choosing a preset sends the mode, then the room's preset
+  temperature, to each of its heaters; Away uses Eco at the Away preset, the same for every room.
 - **Language**: English or French.
 - **Weather**: search a place by name and pick it from up to 5 results; choose °C or °F (see below).
 - **Wi-Fi**: scan, pick a network, type its password; if it can't connect within 15 s the panel goes
@@ -53,7 +57,8 @@ also served by Open-Meteo.
   shows up to 5 matches with their region and country. The one you tap is stored in NVS with its
   name, region, country, latitude and longitude, so the forecast survives a restart.
 - **Opening the page**: tap the top bar of the main screen anywhere between the logo and the Wi-Fi
-  symbol (weather symbol, temperature, date). Tap the "Weather" title to go back.
+  symbol (weather symbol, temperature, date). Any touch on the page goes back to the main screen.
+  While the page is open the panel makes no Tuya requests, and reads the heaters again on return.
 - **What it shows**: the current conditions (symbol, temperature, feels like, humidity, wind), the
   air quality index with a ring coloured from green (Good) to red (Extremely poor), the next 6 hours
   (temperature, chance of rain) and the next 4 days (min / max, chance of rain).
@@ -85,13 +90,14 @@ flowchart LR
   (Europe/Paris), the NVS saves and the hand-over to the two network tasks.
 - **`tuya` task (core 0)**: the only code that talks to the heaters. It sends queued commands and
   polls every added heater in one call: every 15 s while the panel is in use, every 3 min otherwise,
-  and right after a command so the screen shows the heaters' real state.
+  and right after a command so the screen shows the heaters' real state. While the Weather page is
+  open it makes no requests (a command already queued still goes out) and polls again on return.
 - **`wx` task (core 0)**: place search, forecast and air quality. It refreshes every 30 min, retries
   3 min after a failure and starts only once Wi-Fi is up and the clock is set.
 - **`sound` task (core 1)**: plays the queued sounds through I2S to the ES8311 codec.
 
 The tasks share data only through small mutex-guarded hand-over functions (`cloudSetDevices`,
-`cloudSubmit` / `cloudTake`, `cloudListNow` / `cloudTakeList`, `wxSearch` / `wxTakeSearch`,
+`cloudSubmit` / `cloudTake`, `cloudListNow` / `cloudTakeList`, `cloudPause`, `wxSearch` / `wxTakeSearch`,
 `wxSetPlace` / `wxTake`).
 
 **Pure code and board code.** Everything that decides something is plain C++ with no Arduino
@@ -107,7 +113,7 @@ or the network. `tools/cezanne_host.cpp` renders any screen to a PPM image on th
 |---|---|
 | `lang` | English / French |
 | `rooms`, `devs`, `selId` | rooms (`id:name` per line), heaters (`room\|id\|name` per line), the selected room |
-| `pCom`, `pEco`, `pAway` | preset temperatures (°C × 10) |
+| `pCom`, `pEco`, `pAway`, `rPre` | default preset temperatures (°C × 10), rooms with their own Comfort / Eco (`id\|comfort\|eco` per line) |
 | `wSsid`, `wPass` | Wi-Fi network (defaults from `wifi_secrets.h`) |
 | `away`, `awDev` | Away on/off, each heater's state to restore (`id\|on\|dp\|t10` per line) |
 | `wxName`, `wxReg`, `wxCty`, `wxLat`, `wxLon`, `wxF` | weather place, its coordinates, °C/°F |

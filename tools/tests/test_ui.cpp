@@ -458,7 +458,45 @@ TEST(ui_presets_screen_bump) {
   CHECK(ui::cfg.preset[P_COMFORT] == 215); CHECK(ui::settingsChanged);
   CHECK(sent.empty());
   CHECK(tapHit(ui::A_PRESET_MINUS, P_AWAY)); CHECK(ui::cfg.preset[P_AWAY] == 155);
-  CHECK(tapHit(ui::A_PRESET_RESET)); CHECK(ui::cfg.preset[P_COMFORT] == 210); CHECK(ui::cfg.preset[P_AWAY] == 160);
+}
+TEST(ui_preset_uses_room_own_value) {
+  reset(true, HMode::Eco, 18);
+  setOwnPresets(ui::cfg, 1, true); bumpRoomPreset(ui::cfg, 1, P_COMFORT, 20);
+  ui::preset(HMode::Comfort);
+  CHECK(sent.size() == 2); CHECK(isCmd(0, "mode", "comfor")); CHECK(isTemp(1, 230));
+}
+TEST(ui_all_comfort_each_room_value) {
+  reset(true, HMode::Eco, 18);
+  addRoom(ui::cfg, "Bathroom");  // id 2, warmer
+  addDevice(ui::cfg, H2, "Radiateur SdB"); setDevRoom(ui::cfg, H2, 2); ui::syncRooms(); ui::pollRequested = false;
+  setHeater(1, true, HMode::Eco, 18);
+  setOwnPresets(ui::cfg, 2, true); bumpRoomPreset(ui::cfg, 2, P_COMFORT, 20);
+  ui::allPreset(HMode::Comfort);
+  CHECK(sent.size() == 4);
+  CHECK_EQ_STR(sent[1].dev, H1); CHECK(isTemp(1, 210));
+  CHECK_EQ_STR(sent[3].dev, H2); CHECK(isTemp(3, 230));
+}
+TEST(ui_away_ignores_room_own) {
+  reset(true, HMode::Comfort, 21);
+  setOwnPresets(ui::cfg, 1, true); bumpRoomPreset(ui::cfg, 1, P_ECO, 20);
+  ui::toggleAway();
+  CHECK(isTemp(1, 160));  // Away preset, the same for every room
+}
+TEST(ui_room_presets_screen) {
+  reset(true, HMode::Comfort, 21);
+  ui::screen = ui::S_PRESETS; ui::settingsChanged = false;
+  CHECK(tapHit(ui::A_PRE_ROOM, 1));
+  CHECK(ui::screen == ui::S_ROOMPRE); CHECK(ui::preRoom == 1);
+  CHECK(!hasHit(ui::A_ROOM_PRE_PLUS, P_COMFORT));  // on the defaults: values shown, no steppers
+  CHECK(tapHit(ui::A_PRE_SRC, 1));
+  CHECK(hasOwnPresets(ui::cfg, 1)); CHECK(ui::settingsChanged);
+  CHECK(tapHit(ui::A_ROOM_PRE_PLUS, P_COMFORT)); CHECK(roomPreset(ui::cfg, 1, P_COMFORT) == 215);
+  CHECK(tapHit(ui::A_ROOM_PRE_MINUS, P_ECO)); CHECK(roomPreset(ui::cfg, 1, P_ECO) == 175);
+  CHECK(ui::cfg.preset[P_COMFORT] == 210);  // the defaults stay
+  CHECK(tapHit(ui::A_PRE_SRC, 0)); CHECK(!hasOwnPresets(ui::cfg, 1));
+  CHECK(sent.empty());
+  CHECK(tapHit(ui::A_BACK)); CHECK(ui::screen == ui::S_PRESETS);
+  CHECK(tapHit(ui::A_BACK)); CHECK(ui::screen == ui::SETTINGS);
 }
 TEST(ui_fit_text_ellipsis) {
   char out[64];
@@ -754,6 +792,16 @@ TEST(ui_weather_page_states) {
   tap(20, 25); CHECK(ui::screen == ui::MAIN);
   wxReset();
 }
+TEST(ui_weather_any_touch_returns) {
+  reset(true, HMode::Comfort, 21); wxReset();
+  ui::place = mkPlace("Paris", "Île-de-France", "France", 48.85, 2.35);
+  ui::wx = sampleWx(); ui::wxState = ui::WXS_IDLE;
+  const int pts[][2] = {{240, 240}, {400, 440}, {20, 25}, {470, 470}};
+  for (auto &p : pts) { ui::screen = ui::WEATHER; tap(p[0], p[1]); CHECK(ui::screen == ui::MAIN); }
+  wxReset(); ui::place = Place{};
+  ui::screen = ui::WEATHER; tap(240, 250); CHECK(ui::screen == ui::MAIN);  // no place yet: back to Main too
+  CHECK(sent.empty());  // the touch that leaves Weather commands nothing
+}
 TEST(ui_weather_labels) {
   ui::fr = false;
   CHECK_EQ_STR(ui::dayLabel(0, 2026, 12, 3), "Today"); CHECK_EQ_STR(ui::dayLabel(1, 2026, 12, 4), "Friday");
@@ -774,11 +822,12 @@ int main() {
   RUN(ui_room_preset_each_heater_in_turn); RUN(ui_room_dial_and_power_each_heater); RUN(ui_room_skips_offline_heater);
   RUN(ui_room_shows_first_online_heater); RUN(ui_away_each_heater_restored); RUN(ui_away_memory_roundtrip); RUN(ui_apply_devices_by_id_and_name);
   RUN(ui_settings_groups_order_and_fit); RUN(ui_settings_language_subscreen); RUN(ui_settings_devices_row); RUN(ui_settings_wifi_and_lang_values);
-  RUN(ui_settings_navigation); RUN(ui_rename_room_via_keyboard); RUN(ui_rooms_add_remove); RUN(ui_presets_screen_bump);
+  RUN(ui_settings_navigation); RUN(ui_rename_room_via_keyboard); RUN(ui_rooms_add_remove); RUN(ui_presets_screen_bump); RUN(ui_preset_uses_room_own_value); RUN(ui_all_comfort_each_room_value);
+  RUN(ui_away_ignores_room_own); RUN(ui_room_presets_screen);
   RUN(ui_fit_text_ellipsis); RUN(ui_test_button_disabled_without_keys); RUN(ui_device_page_sets_room_and_removes); RUN(ui_add_heater_flow); RUN(ui_nowifi_opens_wifi_screen); RUN(ui_wifi_screen_flow); RUN(ui_select_room_marks_settings); RUN(ui_utf8_invalid_stops_at_nul); RUN(ui_wifi_offline_saved_network_pickable); RUN(ui_wifi_scan_failed_notice); RUN(ui_test_result_cleared_on_leave);
   RUN(ui_preset_ticks_and_waits); RUN(ui_heater_reply_chimes); RUN(ui_offline_reply_is_silent); RUN(ui_dial_ticks_when_finger_stops);
   RUN(ui_wait_times_out_silently); RUN(ui_unlinked_room_no_sound);
   RUN(ui_weather_settings_row); RUN(ui_place_search_and_pick); RUN(ui_place_search_notices); RUN(ui_weather_unit_toggle);
-  RUN(ui_main_weather_chip); RUN(ui_weather_page_states); RUN(ui_weather_labels);
+  RUN(ui_main_weather_chip); RUN(ui_weather_page_states); RUN(ui_weather_any_touch_returns); RUN(ui_weather_labels);
   return REPORT("test_ui");
 }

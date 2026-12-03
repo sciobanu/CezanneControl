@@ -56,6 +56,14 @@
       "h": 480,
       "title": "Devices and rooms (proposal, sample devices)",
       "is_interactive": true
+    },
+    "Presets.dc.html": {
+      "x": 0,
+      "y": 1800,
+      "w": 480,
+      "h": 480,
+      "title": "Preset temperatures per room (proposal)",
+      "is_interactive": true
     }
   },
   "order": [
@@ -64,7 +72,8 @@
     "NoWifi.dc.html",
     "Logo.dc.html",
     "Weather.dc.html",
-    "Devices.dc.html"
+    "Devices.dc.html",
+    "Presets.dc.html"
   ],
   "notes": {
     "about": {
@@ -91,6 +100,14 @@
       "w": 240,
       "x": 1218,
       "y": 1760
+    },
+    "presets": {
+      "x": 560,
+      "y": 1800,
+      "w": 420,
+      "size": 24,
+      "fill": "gray",
+      "text": "Proposal: preset temperatures per room.\n• Default presets (Comfort, Eco, Away) stay in Settings › Preset temperatures; every room without its own presets uses them, and follows when they change.\n• A room can switch to Own presets: Comfort and Eco for that room only, starting from the default values. Switching back to Default drops them.\n• Choosing Comfort or Eco for a room (or All Comfort / All Eco) sends each room's own value to each of its heaters.\n• Away and Anti-freeze stay the same for every room (Anti-freeze is fixed at 7° by the heaters).\n• The list shows DEFAULT or OWN per room with its Comfort · Eco values."
     }
   },
   "designSystems": [],
@@ -98,6 +115,7 @@
   "noteOrder": [
     "about",
     "devices",
-    "note-ix9110"
+    "note-ix9110",
+    "presets"
   ]
 }
