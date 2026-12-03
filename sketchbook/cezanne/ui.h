@@ -16,6 +16,7 @@
 #include "keyboard.h"
 #include "wifi_flow.h"
 #include "weather.h"
+#include "tz.h"
 
 namespace ui {
 
@@ -47,7 +48,7 @@ struct Heater { char id[DEV_ID]; HeaterState s; bool targetKnown; bool awaySaved
 Heater heaters[MAX_DEVS];
 int nheaters = 0;
 
-enum Screen { MAIN, SETTINGS, S_ROOMS, S_HEATER, S_PRESETS, S_WIFI, S_ABOUT, S_WEATHER, WEATHER, S_LANG, S_DEVICE, S_ADD, S_ROOMPRE };
+enum Screen { MAIN, SETTINGS, S_ROOMS, S_HEATER, S_PRESETS, S_WIFI, S_ABOUT, S_WEATHER, WEATHER, S_LANG, S_DEVICE, S_ADD, S_ROOMPRE, S_TZ };
 Screen screen = MAIN;
 bool fr = false;          // language
 int sel = 0;              // selected room
@@ -56,6 +57,8 @@ bool awayChanged = false; // platform persists the Away state when set
 float listScroll = 0;     // room list scroll offset (px)
 bool dirty = true;
 bool langChanged = false; // platform persists the language when set
+int tzSel = TZ_DEFAULT;    // Settings › Time zone (index in ZONES)
+bool tzChanged = false;    // platform applies and persists the zone when set
 bool retryRequested = false;
 bool scanRequested = false;  // Wi-Fi screen: platform starts a scan
 uint32_t retryUntil = 0;  // "Reconnecting…" shown until this millis()
@@ -74,7 +77,7 @@ enum TestState : uint8_t { T_IDLE, T_RUNNING, T_OK, T_FAIL };
 // scan: the cleaned scan list (pickNetworks); wifiPhase: the connect attempt of the Wi-Fi screen
 struct ScanList { Net nets[6]; int n; bool scanning, failed; };
 struct Env { bool offline; bool timeValid; struct tm t; const char *ssid; uint32_t now; TestState test;
-             ScanList scan; WifiPhase wifiPhase; bool wifiConnected; };
+             ScanList scan; WifiPhase wifiPhase; bool wifiConnected; time_t utc; };  // utc: for the zone list
 Env env;
 
 // weather (Open-Meteo through the platform): the place chosen in Settings › Weather and the unit are saved
@@ -701,6 +704,7 @@ struct SLang {
   const char *roomH, *removeHeater, *roleHeater, *online, *tryAgain;
   const char *defaultPresets, *perRoomP, *defaultsHint1, *defaultsHint2, *tagDefault, *tagOwn, *useDefault, *useOwn;
   const char *fromDefault, *defaultIs, *hintDefault1, *hintDefault2, *hintOwn1, *hintOwn2, *sharedHint;
+  const char *timeZone, *tzDst, *tzNoDst, *tzHint1, *tzHint2, *tzRegion[5];
 };
 const SLang SEN = {"%d rooms", "Add room", "Room %d", "Tuya cloud", "Test", "Testing…", "Connected · %s",
   "HEATERS", "No room", "Heater",
@@ -717,7 +721,10 @@ const SLang SEN = {"%d rooms", "Add room", "Room %d", "Tuya cloud", "Test", "Tes
   "DEFAULT", "OWN", "Default presets", "Own presets", "Default: %s", "Default is %s",
   "%s follows the default presets.", "Change them on the previous page.",
   "Comfort and Eco for %s only.", "Choosing a preset sends these values to each of its heaters.",
-  "Away and Anti-freeze are the same for every room."};
+  "Away and Anti-freeze are the same for every room.",
+  "Time zone", "summer time switches automatically", "no summer time",
+  "The panel clock comes from internet time servers and follows this zone.", "The weather place does not change it.",
+  {"EUROPE", "AMERICAS", "AFRICA AND MIDDLE EAST", "ASIA AND OCEANIA", "OTHER"}};
 const SLang SFR = {"%d pièces", "Ajouter une pièce", "Pièce %d", "Cloud Tuya", "Tester", "Test en cours…",
   "Connecté · %s", "CHAUFFAGES", "Aucune pièce", "Chauffage",
   "Absent",
@@ -733,7 +740,10 @@ const SLang SFR = {"%d pièces", "Ajouter une pièce", "Pièce %d", "Cloud Tuya"
   "DÉFAUT", "PROPRES", "Par défaut", "Propres", "Par défaut : %s", "Par défaut : %s",
   "%s suit les préréglages par défaut.", "Modifiez-les sur la page précédente.",
   "Confort et Éco pour %s seulement.", "Choisir un préréglage envoie ces valeurs à chacun de ses chauffages.",
-  "Absent et Hors-gel sont les mêmes pour toutes les pièces."};
+  "Absent et Hors-gel sont les mêmes pour toutes les pièces.",
+  "Fuseau horaire", "heure d’été automatique", "pas d’heure d’été",
+  "L’horloge du panneau vient de serveurs de temps sur internet et suit ce fuseau.", "Le lieu de la météo ne la change pas.",
+  {"EUROPE", "AMÉRIQUES", "AFRIQUE ET MOYEN-ORIENT", "ASIE ET OCÉANIE", "AUTRE"}};
 inline const SLang &S() { return fr ? SFR : SEN; }
 
 struct WLang {
@@ -761,7 +771,7 @@ inline const WLang &WX() { return fr ? WFR : WEN; }
 
 // Touch areas registered while a settings screen or the keyboard is drawn (taps act on release).
 enum Act : uint8_t { A_NONE, A_BACK, A_LANG, A_OPEN, A_ROOM_EDIT, A_ROOM_DEL, A_ROOM_ADD, A_TEST, A_DEV_OPEN, A_DEV_ROOM, A_DEV_DEL, A_DEV_ADD, A_ADD_PICK,
-  A_PRESET_MINUS, A_PRESET_PLUS, A_PRE_ROOM, A_PRE_SRC, A_ROOM_PRE_MINUS, A_ROOM_PRE_PLUS, A_RESTART,
+  A_PRESET_MINUS, A_PRESET_PLUS, A_PRE_ROOM, A_PRE_SRC, A_ROOM_PRE_MINUS, A_ROOM_PRE_PLUS, A_TZ, A_RESTART,
   A_KB_KEY, A_KB_SHIFT, A_KB_PAGE, A_KB_SPACE, A_KB_BKSP, A_KB_OK, A_KB_CANCEL, A_KB_SHOW, A_WIFI_SCAN, A_WIFI_NET,
   A_WX_CHANGE, A_WX_PICK, A_WX_UNIT };
 struct Hit { Rect r; uint8_t act; int arg; };
@@ -800,7 +810,7 @@ void accountList(const Found *f, int n) {  // n < 0: the cloud could not be reac
   else { nfound = n > MAX_DEVS ? MAX_DEVS : n; for (int i = 0; i < nfound; i++) found[i] = f[i]; addState = AD_DONE; }
   dirty = true;
 }
-const char *FW_VERSION = "1.0";
+const char *FW_VERSION = "1.1";
 float pane = 0, paneMax = 0;  // scroll of the current settings sub-screen
 const float PANE_TOP = 51;
 
@@ -844,6 +854,14 @@ bool settingsValue(Screen s, char *b, size_t n, uint32_t &dot) {
       }
     case S_PRESETS: presetSummary(b, n); return false;
     case S_LANG: snprintf(b, n, "%s", fr ? "Français" : "English"); return false;
+    case S_TZ: {  // first city and the current offset: "Paris · UTC+1"
+      const Zone &z = ZONES[tzSel];
+      const char *names = fr ? z.fr : z.en, *dot = strstr(names, " · ");
+      char o[16];
+      offsetText(utcOffsetAt(z.posix, env.utc), o, sizeof o);
+      snprintf(b, n, "%.*s · %s", dot ? (int)(dot - names) : (int)strlen(names), names, o);
+      return false;
+    }
     case S_WEATHER:
       if (!place.name[0]) { snprintf(b, n, "%s", WX().notSet); return false; }
       snprintf(b, n, "%s · %s", place.name, unitF ? "°F" : "°C"); return false;
@@ -860,11 +878,11 @@ void drawSettingsList() {
   subHeader(L().settings);
   struct Row { Screen to; const Icon *ic; const char *lab; };
   const Row home[3] = {{S_ROOMS, &I_setRooms20, L().roomsS}, {S_HEATER, &I_setPlug20, S().devices}, {S_PRESETS, &I_setSliders20, L().presets}};
-  const Row panel[2] = {{S_LANG, &I_setGlobe20, L().language}, {S_WEATHER, &I_setWx20, WX().weather}};
+  const Row panel[3] = {{S_LANG, &I_setGlobe20, L().language}, {S_TZ, &I_setClock20, S().timeZone}, {S_WEATHER, &I_setWx20, WX().weather}};
   const Row sys[2] = {{S_WIFI, &I_setWifi20, L().wifi}, {S_ABOUT, &I_setInfo20, L().about}};
   const struct { const char *title; const Row *rows; int n; } groups[3] = {
-    {S().grpHome, home, 3}, {S().grpPanel, panel, 2}, {S().grpSystem, sys, 2}};
-  const float ROW = 46;
+    {S().grpHome, home, 3}, {S().grpPanel, panel, 3}, {S().grpSystem, sys, 2}};
+  const float ROW = 43;  // 8 rows and 3 groups fit the screen without scrolling
   float y = 55;
   char v[64], fit[64];
   for (auto &g : groups) {
@@ -903,6 +921,48 @@ void drawLanguage() {
     if (on) circle(444, cy, 5, true, C_TEXT);
     addHit(12, top, 456, 52, A_LANG, k);
   }
+}
+
+// Settings › Time zone: the time in the chosen zone, then the zones by region (cities, current offset, radio).
+float sectionLabel(float y, const char *s);
+float paneBegin();
+void paneEnd(float contentBottom);
+void drawTimeZone() {
+  subHeader(S().timeZone);
+  float y = paneBegin();
+  const Zone &cur = ZONES[tzSel];
+  char b[64], o[16];
+  rrect(12, y, 456, 60, 10, true, C_CARD);
+  dateTime(b);
+  text(F_R17, 26, midBase(y + 21, 17), b[0] ? b : "--:--", C_TEXT);
+  offsetText(utcOffsetAt(cur.posix, env.utc), o, sizeof o);
+  snprintf(b, sizeof b, "%s · %s", o, zoneHasDst(tzSel) ? S().tzDst : S().tzNoDst);
+  text(F_R12, 26, midBase(y + 42, 12), b, C_LABEL);
+  y += 60 + 12;
+  char fit[96];
+  for (int i = 0; i < NZONES;) {
+    int r = ZONES[i].region, n = 0;
+    while (i + n < NZONES && ZONES[i + n].region == r) n++;
+    y = sectionLabel(y, S().tzRegion[r]);
+    rrect(12, y, 456, 48 * n, 10, true, C_CARD);
+    for (int k = 0; k < n; k++, i++, y += 48) {
+      float cy = y + 24;
+      bool on = i == tzSel;
+      if (k) hline(12, 468, (int)y, C_LINE);
+      offsetText(utcOffsetAt(ZONES[i].posix, env.utc), o, sizeof o);
+      float ow = textW(F_R13, o);
+      text(F_R13, 424 - ow, midBase(cy, 13), o, C_LABEL);
+      fitText(F_R15, fr ? ZONES[i].fr : ZONES[i].en, 424 - ow - 12 - 26, fit, sizeof fit);
+      text(F_R15, 26, midBase(cy, 15), fit, C_TEXT);
+      circle(444, cy, 10, false, 0, 1.5f, on ? C_TEXT : C_BORDER);
+      if (on) circle(444, cy, 5, true, C_TEXT);
+      addHit(12, y, 456, 48, A_TZ, i);
+    }
+    y += 12;
+  }
+  text(F_R12, 14, topBase(y, 12), S().tzHint1, C_LABEL); y += lineH(12) + 2;
+  text(F_R12, 14, topBase(y, 12), S().tzHint2, C_LABEL); y += lineH(12);
+  paneEnd(y);
 }
 
 // Sub-screen content scrolls: draw at y - pane, clipped below the header; returns the drawing origin.
@@ -1316,6 +1376,7 @@ void act(int a, int arg) {
       pane = 0;
       break;
     case A_LANG: if (fr != (arg == 1)) { fr = arg == 1; langChanged = true; } break;
+    case A_TZ: if (arg >= 0 && arg < NZONES && arg != tzSel) { tzSel = arg; tzChanged = true; } break;
     case A_OPEN: screen = (Screen)arg; pane = 0; break;
     case A_ROOM_EDIT:
       kbRoom = cfg.rooms[arg].id;
@@ -1537,6 +1598,7 @@ void draw(uint16_t *buffer) {
   else if (screen == S_HEATER) drawHeater();
   else if (screen == S_PRESETS) drawPresets();
   else if (screen == S_ROOMPRE) drawRoomPresets();
+  else if (screen == S_TZ) drawTimeZone();
   else if (screen == S_WIFI) drawWifi();
   else if (screen == S_ABOUT) drawAbout();
   else if (screen == S_LANG) drawLanguage();

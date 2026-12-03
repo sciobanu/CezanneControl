@@ -1,96 +1,102 @@
 {
   "v": 3,
-  "createdOnFiles": {
-    "v": 1,
-    "at": "2026-12-02T19:06:27Z"
+  "attachments": {},
+  "boards": {
+    "Devices.dc.html": {
+      "h": 480,
+      "is_interactive": true,
+      "title": "Devices and rooms (proposal, sample devices)",
+      "w": 480,
+      "x": 0,
+      "y": 1200
+    },
+    "Logo.dc.html": {
+      "h": 240,
+      "title": "Logo",
+      "w": 480,
+      "x": 1000,
+      "y": 0
+    },
+    "Main.dc.html": {
+      "h": 480,
+      "is_interactive": true,
+      "title": "Cezanne Control · 480×480 board screen",
+      "w": 480,
+      "x": 0,
+      "y": 0
+    },
+    "NoWifi.dc.html": {
+      "h": 480,
+      "is_interactive": true,
+      "title": "No Wi-Fi (alternative screen)",
+      "w": 480,
+      "x": 560,
+      "y": 600
+    },
+    "Presets.dc.html": {
+      "h": 480,
+      "is_interactive": true,
+      "title": "Preset temperatures per room (proposal)",
+      "w": 480,
+      "x": 0,
+      "y": 1800
+    },
+    "Settings.dc.html": {
+      "h": 480,
+      "is_interactive": true,
+      "title": "Settings",
+      "w": 480,
+      "x": 0,
+      "y": 600
+    },
+    "Weather.dc.html": {
+      "h": 480,
+      "is_interactive": true,
+      "title": "Weather (Open-Meteo, sample data)",
+      "w": 480,
+      "x": 1120,
+      "y": 600
+    }
   },
-  "title": "Cezanne Control",
+  "createdOnFiles": {
+    "at": "2026-12-02T19:06:27Z",
+    "v": 1
+  },
+  "designSystems": [],
   "launch": {
     "view": "canvas"
   },
-  "pages": [],
-  "boards": {
-    "Main.dc.html": {
-      "x": 0,
-      "y": 0,
-      "w": 480,
-      "h": 480,
-      "title": "Cezanne Control · 480×480 board screen",
-      "is_interactive": true
-    },
-    "Settings.dc.html": {
-      "x": 0,
-      "y": 600,
-      "w": 480,
-      "h": 480,
-      "title": "Settings",
-      "is_interactive": true
-    },
-    "NoWifi.dc.html": {
-      "x": 560,
-      "y": 600,
-      "w": 480,
-      "h": 480,
-      "title": "No Wi-Fi (alternative screen)",
-      "is_interactive": true
-    },
-    "Logo.dc.html": {
-      "x": 1000,
-      "y": 0,
-      "w": 480,
-      "h": 240,
-      "title": "Logo"
-    },
-    "Weather.dc.html": {
-      "x": 1120,
-      "y": 600,
-      "w": 480,
-      "h": 480,
-      "title": "Weather (Open-Meteo, sample data)",
-      "is_interactive": true
-    },
-    "Devices.dc.html": {
-      "x": 0,
-      "y": 1200,
-      "w": 480,
-      "h": 480,
-      "title": "Devices and rooms (proposal, sample devices)",
-      "is_interactive": true
-    },
-    "Presets.dc.html": {
-      "x": 0,
-      "y": 1800,
-      "w": 480,
-      "h": 480,
-      "title": "Preset temperatures per room (proposal)",
-      "is_interactive": true
-    }
-  },
-  "order": [
-    "Main.dc.html",
-    "Settings.dc.html",
-    "NoWifi.dc.html",
-    "Logo.dc.html",
-    "Weather.dc.html",
-    "Devices.dc.html",
-    "Presets.dc.html"
+  "noteOrder": [
+    "about",
+    "timezone",
+    "devices",
+    "note-ix9110",
+    "presets"
   ],
   "notes": {
-    "about": {
-      "x": 560,
-      "y": 0,
-      "w": 360,
-      "size": 24,
+    "timezone": {
       "fill": "gray",
-      "text": "Exact size of the Waveshare ESP32-S3 4\" screen (480×480). Heaters are simulated: rooms warm 0.1° every 5 s while heating and cool toward 16° when off. Comfort / Eco temperatures are in Tweaks. Once agreed here, the design is ported to the board."
+      "size": 24,
+      "text": "Proposal: Settings › Time zone (Panel group, between Language and Weather).\n• The panel clock comes from internet time servers and follows the chosen zone; the weather place never changes it (it can be a place you only want to watch).\n• About 24 zones in four regions plus UTC, each shown with its main cities and its current offset; summer time switches automatically where the zone has it.\n• The card at the top shows the time in the chosen zone.\n• Default: Paris (what the panel uses today). The choice is kept across restarts.",
+      "w": 420,
+      "x": 1680,
+      "y": 600
+    },
+    "about": {
+      "fill": "gray",
+      "size": 24,
+      "text": "Exact size of the Waveshare ESP32-S3 4\" screen (480×480). Heaters are simulated: rooms warm 0.1° every 5 s while heating and cool toward 16° when off. Comfort / Eco temperatures are in Tweaks. Once agreed here, the design is ported to the board.",
+      "w": 360,
+      "x": 560,
+      "y": 0
     },
     "devices": {
-      "x": 560,
-      "y": 1200,
-      "w": 420,
-      "size": 24,
       "fill": "gray",
-      "text": "Proposal: devices first, then rooms.\n1. Add devices from the Tuya account (heaters, temperature or temperature + humidity sensors, window sensors); the type comes from the Tuya category.\n2. Attach each device to one room (or none). Attach from the device (pick its room) or from the room (add a free device).\nRules for a room:\n• Temperature shown: its sensor if it has one, else its heater's own reading, else --. Display only: heaters always regulate with their own built-in sensors; the panel sends them the room's target and mode.\n• Humidity: shown when a humidity sensor is attached.\n• Heaters: a room can have several. Setting the room's temperature or mode sends it to each of its heaters, one by one; no heater = display only.\n• Window sensor open: the room's heaters pause.\nSettings › Heater connection becomes Settings › Devices. The devices shown here are samples.\nOn the board (2026-12-03): heaters only. Add heater lists the account's Tuya heaters; open a heater to pick its room or remove it; a room shows its first online heater. Sensors and window sensors come next."
+      "size": 24,
+      "text": "Proposal: devices first, then rooms.\n1. Add devices from the Tuya account (heaters, temperature or temperature + humidity sensors, window sensors); the type comes from the Tuya category.\n2. Attach each device to one room (or none). Attach from the device (pick its room) or from the room (add a free device).\nRules for a room:\n• Temperature shown: its sensor if it has one, else its heater's own reading, else --. Display only: heaters always regulate with their own built-in sensors; the panel sends them the room's target and mode.\n• Humidity: shown when a humidity sensor is attached.\n• Heaters: a room can have several. Setting the room's temperature or mode sends it to each of its heaters, one by one; no heater = display only.\n• Window sensor open: the room's heaters pause.\nSettings › Heater connection becomes Settings › Devices. The devices shown here are samples.\nOn the board (2026-12-03): heaters only. Add heater lists the account's Tuya heaters; open a heater to pick its room or remove it; a room shows its first online heater. Sensors and window sensors come next.",
+      "w": 420,
+      "x": 560,
+      "y": 1200
     },
     "note-ix9110": {
       "bold": false,
@@ -102,20 +108,23 @@
       "y": 1760
     },
     "presets": {
-      "x": 560,
-      "y": 1800,
-      "w": 420,
-      "size": 24,
       "fill": "gray",
-      "text": "Proposal: preset temperatures per room.\n• Default presets (Comfort, Eco, Away) stay in Settings › Preset temperatures; every room without its own presets uses them, and follows when they change.\n• A room can switch to Own presets: Comfort and Eco for that room only, starting from the default values. Switching back to Default drops them.\n• Choosing Comfort or Eco for a room (or All Comfort / All Eco) sends each room's own value to each of its heaters.\n• Away and Anti-freeze stay the same for every room (Anti-freeze is fixed at 7° by the heaters).\n• The list shows DEFAULT or OWN per room with its Comfort · Eco values."
+      "size": 24,
+      "text": "Proposal: preset temperatures per room.\n• Default presets (Comfort, Eco, Away) stay in Settings › Preset temperatures; every room without its own presets uses them, and follows when they change.\n• A room can switch to Own presets: Comfort and Eco for that room only, starting from the default values. Switching back to Default drops them.\n• Choosing Comfort or Eco for a room (or All Comfort / All Eco) sends each room's own value to each of its heaters.\n• Away and Anti-freeze stay the same for every room (Anti-freeze is fixed at 7° by the heaters).\n• The list shows DEFAULT or OWN per room with its Comfort · Eco values.",
+      "w": 420,
+      "x": 560,
+      "y": 1800
     }
   },
-  "designSystems": [],
-  "attachments": {},
-  "noteOrder": [
-    "about",
-    "devices",
-    "note-ix9110",
-    "presets"
-  ]
+  "order": [
+    "Main.dc.html",
+    "Settings.dc.html",
+    "NoWifi.dc.html",
+    "Logo.dc.html",
+    "Weather.dc.html",
+    "Devices.dc.html",
+    "Presets.dc.html"
+  ],
+  "pages": [],
+  "title": "Cezanne Control"
 }

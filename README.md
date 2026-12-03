@@ -43,6 +43,8 @@ down, Tuya cloud unreachable, heater in no room) show in orange.
   without them follow the defaults. Choosing a preset sends the mode, then the room's preset
   temperature, to each of its heaters; Away uses Eco at the Away preset, the same for every room.
 - **Language**: English or French.
+- **Time zone**: the zone of the panel clock, from 24 zones grouped by region (Paris by default);
+  summer time follows the zone's own rules. Applied at once. The weather place never changes it.
 - **Weather**: search a place by name and pick it from up to 5 results; choose °C or °F (see below).
 - **Wi-Fi**: scan, pick a network, type its password; if it can't connect within 15 s the panel goes
   back to the previous network. `wifi_secrets.h` is only the first-boot default.
@@ -87,7 +89,7 @@ flowchart LR
 **Threads.** The screen never waits for the network.
 - **Arduino loop (core 1)**: reads touch, updates the UI state (`ui.h`), draws the whole frame into a
   480×480 RGB565 canvas in PSRAM and flushes it to the panel. It also runs the Wi-Fi join, NTP
-  (Europe/Paris), the NVS saves and the hand-over to the two network tasks.
+  (zone from Settings › Time zone, `tz.h`), the NVS saves and the hand-over to the two network tasks.
 - **`tuya` task (core 0)**: the only code that talks to the heaters. It sends queued commands and
   polls every added heater in one call: every 15 s while the panel is in use, every 3 min otherwise,
   and right after a command so the screen shows the heaters' real state. While the Weather page is
@@ -112,6 +114,7 @@ or the network. `tools/cezanne_host.cpp` renders any screen to a PPM image on th
 | Keys | What |
 |---|---|
 | `lang` | English / French |
+| `tz` | time zone id (`paris`, `london`…; absent = Paris) |
 | `rooms`, `devs`, `selId` | rooms (`id:name` per line), heaters (`room\|id\|name` per line), the selected room |
 | `pCom`, `pEco`, `pAway`, `rPre` | default preset temperatures (°C × 10), rooms with their own Comfort / Eco (`id\|comfort\|eco` per line) |
 | `wSsid`, `wPass` | Wi-Fi network (defaults from `wifi_secrets.h`) |

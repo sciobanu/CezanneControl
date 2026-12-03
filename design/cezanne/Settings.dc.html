@@ -102,6 +102,32 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #60a5
       </div>
     </sc-if>
 
+    <sc-if value="{{ isTz }}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="height: 60px; border-radius: 10px; background: #25262b; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 0 14px">
+          <span style="font-size: 17px; font-weight: 500">{{ tzNow }}</span>
+          <span style="font-size: 12px; color: #a1a1aa">{{ tzNowSub }}</span>
+        </div>
+        <div role="radiogroup" aria-label="{{ t.timeZone }}" style="display: flex; flex-direction: column">
+          <sc-for list="{{ tzItems }}" as="z" hint-placeholder-count="8">
+            <sc-if value="{{ z.isHead }}" hint-placeholder-val="{{ false }}">
+              <h2 style="margin: 12px 2px 6px; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; color: #a1a1aa">{{ z.head }}</h2>
+            </sc-if>
+            <sc-if value="{{ z.isZone }}" hint-placeholder-val="{{ true }}">
+              <button role="radio" aria-checked="{{ z.checked }}" onClick="{{ z.pick }}" style="height: 48px; border: 0; border-top: {{ z.sep }}; border-radius: {{ z.radius }}; background: #25262b; color: #ededed; display: flex; align-items: center; gap: 10px; padding: 0 14px; text-align: left">
+                <span style="flex: 1 1 auto; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ z.name }}</span>
+                <span style="flex: 0 0 auto; font-size: 13px; color: #a1a1aa">{{ z.offset }}</span>
+                <span style="flex: 0 0 auto; width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid {{ z.ring }}; display: inline-flex; align-items: center; justify-content: center">
+                  <span style="width: 10px; height: 10px; border-radius: 50%; background: {{ z.dot }}"></span>
+                </span>
+              </button>
+            </sc-if>
+          </sc-for>
+        </div>
+        <p style="margin: 8px 2px 0; font-size: 12px; line-height: 1.45; color: #a1a1aa">{{ t.tzHint }}</p>
+      </div>
+    </sc-if>
+
     <sc-if value="{{ isRooms }}" hint-placeholder-val="{{ false }}">
       <div style="display: flex; flex-direction: column; gap: 6px">
         <sc-for list="{{ roomRows }}" as="room" hint-placeholder-count="6">
@@ -297,6 +323,7 @@ class Component extends DCLogic {
     const linked = json('cezanne.linked');
     this.state = {
       lang: get('cezanne.lang') === 'fr' ? 'fr' : 'en',
+      tz: get('cezanne.tz') || 'paris',
       view: 'list',
       rooms: Array.isArray(rooms) && rooms.length ? rooms : this.defaultRooms(),
       presets: Object.assign(this.defaultPresets(), presets || {}),
@@ -352,7 +379,7 @@ class Component extends DCLogic {
 
   renderVals() {
     const T = {
-      en: { title: 'Settings', back: 'Back to Cezanne Control', backSettings: 'Back to settings', language: 'Language', rooms: 'Rooms', heater: 'Devices', grpHome: 'HOME', grpPanel: 'PANEL', grpSystem: 'CONNECTION AND SYSTEM', oneHeater: '1 heater', heaterNoRoom: '1 heater · no room', presets: 'Preset temperatures', wifi: 'Wi-Fi', about: 'About',
+      en: { title: 'Settings', back: 'Back to Cezanne Control', backSettings: 'Back to settings', language: 'Language', rooms: 'Rooms', heater: 'Devices', grpHome: 'HOME', grpPanel: 'PANEL', grpSystem: 'CONNECTION AND SYSTEM', oneHeater: '1 heater', heaterNoRoom: '1 heater · no room', presets: 'Preset temperatures', wifi: 'Wi-Fi', about: 'About', timeZone: 'Time zone', tzDst: 'summer time switches automatically', tzNoDst: 'no summer time', tzHint: 'The panel clock comes from internet time servers and follows this zone. The weather place does not change it.', tzEurope: 'EUROPE', tzAmericas: 'AMERICAS', tzAfrica: 'AFRICA AND MIDDLE EAST', tzAsia: 'ASIA AND OCEANIA', tzOther: 'OTHER',
             roomsN: '{n} rooms', roomName: 'Room {n} name', removeRoom: 'Remove {room}', addRoom: 'Add room', newRoom: 'Room {n}',
             tuyaCloud: 'Tuya cloud', test: 'Test', testing: 'Testing…', okStatus: 'Connected · {n} of {m} rooms linked', linkedRooms: 'HEATER PER ROOM', linked: 'Linked', notLinked: 'Not linked', linkAria: '{room}: heater {state}',
             comfort: 'Comfort', eco: 'Eco', antiFreeze: 'Anti-freeze', away: 'Away', lower: 'Lower {p}', raise: 'Raise {p}', reset: 'Reset to defaults',
@@ -361,7 +388,7 @@ class Component extends DCLogic {
             weather: 'Weather', unit: 'Temperature unit', celsius: 'Celsius', fahrenheit: 'Fahrenheit', change: 'Change', searchPlace: 'Search a place', noPlace: 'No place found for “{q}”', placeHint: 'Type a city or town; places and forecasts come from Open-Meteo.com.',
             roomNameT: 'Room name', ok: 'OK', space: 'space', shift: 'Shift', bksp: 'Delete', showPass: 'Show password',
             device: 'Device', screen: 'Screen', firmware: 'Firmware', heaters: 'Heaters', source: 'Source', restart: 'Restart panel', restarting: 'Restarting…' },
-      fr: { title: 'Paramètres', back: 'Retour à Cezanne Control', backSettings: 'Retour aux paramètres', language: 'Langue', rooms: 'Pièces', heater: 'Appareils', grpHome: 'MAISON', grpPanel: 'PANNEAU', grpSystem: 'CONNEXION ET SYSTÈME', oneHeater: '1 chauffage', heaterNoRoom: '1 chauffage · sans pièce', presets: 'Températures préréglées', wifi: 'Wi-Fi', about: 'À propos',
+      fr: { title: 'Paramètres', back: 'Retour à Cezanne Control', backSettings: 'Retour aux paramètres', language: 'Langue', rooms: 'Pièces', heater: 'Appareils', grpHome: 'MAISON', grpPanel: 'PANNEAU', grpSystem: 'CONNEXION ET SYSTÈME', oneHeater: '1 chauffage', heaterNoRoom: '1 chauffage · sans pièce', presets: 'Températures préréglées', wifi: 'Wi-Fi', about: 'À propos', timeZone: 'Fuseau horaire', tzDst: 'heure d’été automatique', tzNoDst: 'pas d’heure d’été', tzHint: 'L’horloge du panneau vient de serveurs de temps sur internet et suit ce fuseau. Le lieu de la météo ne la change pas.', tzEurope: 'EUROPE', tzAmericas: 'AMÉRIQUES', tzAfrica: 'AFRIQUE ET MOYEN-ORIENT', tzAsia: 'ASIE ET OCÉANIE', tzOther: 'AUTRE',
             roomsN: '{n} pièces', roomName: 'Nom de la pièce {n}', removeRoom: 'Supprimer {room}', addRoom: 'Ajouter une pièce', newRoom: 'Pièce {n}',
             tuyaCloud: 'Cloud Tuya', test: 'Tester', testing: 'Test en cours…', okStatus: 'Connecté · {n} pièces sur {m} reliées', linkedRooms: 'CHAUFFAGE PAR PIÈCE', linked: 'Relié', notLinked: 'Non relié', linkAria: '{room} : chauffage {state}',
             comfort: 'Confort', eco: 'Éco', antiFreeze: 'Hors-gel', away: 'Absent', lower: 'Baisser {p}', raise: 'Augmenter {p}', reset: 'Valeurs par défaut',
@@ -387,7 +414,7 @@ class Component extends DCLogic {
     const kb = this.state.kb;
     const linkedCount = rooms.filter((r) => this.state.linked[r.id]).length;
     const en = lang === 'en';
-    const headings = { list: t.title, lang: t.language, rooms: t.rooms, heater: t.heater, presets: t.presets, wifi: t.wifi, weather: t.weather, about: t.about };
+    const headings = { list: t.title, lang: t.language, rooms: t.rooms, heater: t.heater, presets: t.presets, tz: t.timeZone, wifi: t.wifi, weather: t.weather, about: t.about };
     const setRooms = (list) => this.setShared('rooms', 'cezanne.rooms', list);
     const setWifi = (o) => this.setState({ wifi: Object.assign({}, this.state.wifi, o) });
     const PRESETS = [
@@ -405,6 +432,7 @@ class Component extends DCLogic {
     const ICON = {
       rooms: 'M3 11l9-7 9 7M5 10v10h14V10', heater: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
       presets: 'M4 8h10M18 8h2M4 16h2M10 16h10M18 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM10 16a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
+      timeZone: 'M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0M12 7v5l3 2',
       language: 'M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18',
       weather: 'M8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6M9 20h8a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 8.3 12.5 3.8 3.8 0 0 0 9 20z',
       wifi: 'M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0', about: 'M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0M12 11v6M12 7.5v.5'
@@ -412,13 +440,69 @@ class Component extends DCLogic {
     const firsts = { rooms: 1, language: 1, wifi: 1 };
     const row = (k, value, open, warn, dot) => ({ label: t[k], icon: ICON[k], value: value, open: open, valueColor: warn ? '#fb923c' : '#a1a1aa',
       dot: warn && dot ? '#fb923c' : dot || '', sep: firsts[k] ? '0' : '1px solid #33353d' });
+    // Time zone: the panel keeps a POSIX rule per zone (summer time included); here Intl shows the same zone.
+    const ZONES = [
+      ['tzEurope', 'london', 'Europe/London', 'London · Dublin · Lisbon', 'Londres · Dublin · Lisbonne', 'GMT0BST,M3.5.0/1,M10.5.0'],
+      ['tzEurope', 'paris', 'Europe/Paris', 'Paris · Berlin · Madrid · Rome', 'Paris · Berlin · Madrid · Rome', 'CET-1CEST,M3.5.0,M10.5.0/3'],
+      ['tzEurope', 'bucharest', 'Europe/Bucharest', 'Bucharest · Athens · Helsinki · Kyiv', 'Bucarest · Athènes · Helsinki · Kyiv', 'EET-2EEST,M3.5.0/3,M10.5.0/4'],
+      ['tzEurope', 'istanbul', 'Europe/Istanbul', 'Istanbul · Minsk', 'Istanbul · Minsk', '<+03>-3'],
+      ['tzEurope', 'moscow', 'Europe/Moscow', 'Moscow', 'Moscou', 'MSK-3'],
+      ['tzAmericas', 'newyork', 'America/New_York', 'New York · Toronto · Miami', 'New York · Toronto · Miami', 'EST5EDT,M3.2.0,M11.1.0'],
+      ['tzAmericas', 'chicago', 'America/Chicago', 'Chicago · Houston', 'Chicago · Houston', 'CST6CDT,M3.2.0,M11.1.0'],
+      ['tzAmericas', 'denver', 'America/Denver', 'Denver · Calgary', 'Denver · Calgary', 'MST7MDT,M3.2.0,M11.1.0'],
+      ['tzAmericas', 'phoenix', 'America/Phoenix', 'Phoenix', 'Phoenix', 'MST7'],
+      ['tzAmericas', 'la', 'America/Los_Angeles', 'Los Angeles · Vancouver', 'Los Angeles · Vancouver', 'PST8PDT,M3.2.0,M11.1.0'],
+      ['tzAmericas', 'mexico', 'America/Mexico_City', 'Mexico City', 'Mexico', 'CST6'],
+      ['tzAmericas', 'saopaulo', 'America/Sao_Paulo', 'São Paulo · Buenos Aires', 'São Paulo · Buenos Aires', '<-03>3'],
+      ['tzAfrica', 'lagos', 'Africa/Lagos', 'Lagos · Algiers · Tunis', 'Lagos · Alger · Tunis', 'WAT-1'],
+      ['tzAfrica', 'cairo', 'Africa/Cairo', 'Cairo', 'Le Caire', 'EET-2EEST,M4.5.5/0,M10.5.4/24'],
+      ['tzAfrica', 'joburg', 'Africa/Johannesburg', 'Johannesburg', 'Johannesburg', 'SAST-2'],
+      ['tzAfrica', 'nairobi', 'Africa/Nairobi', 'Nairobi · Riyadh', 'Nairobi · Riyad', 'EAT-3'],
+      ['tzAfrica', 'dubai', 'Asia/Dubai', 'Dubai', 'Dubaï', '<+04>-4'],
+      ['tzAsia', 'india', 'Asia/Kolkata', 'Delhi · Mumbai', 'Delhi · Bombay', 'IST-5:30'],
+      ['tzAsia', 'bangkok', 'Asia/Bangkok', 'Bangkok · Jakarta', 'Bangkok · Jakarta', '<+07>-7'],
+      ['tzAsia', 'singapore', 'Asia/Singapore', 'Singapore · Beijing · Hong Kong', 'Singapour · Pékin · Hong Kong', '<+08>-8'],
+      ['tzAsia', 'tokyo', 'Asia/Tokyo', 'Tokyo · Seoul', 'Tokyo · Séoul', 'JST-9'],
+      ['tzAsia', 'sydney', 'Australia/Sydney', 'Sydney · Melbourne', 'Sydney · Melbourne', 'AEST-10AEDT,M10.1.0,M4.1.0/3'],
+      ['tzAsia', 'auckland', 'Pacific/Auckland', 'Auckland · Wellington', 'Auckland · Wellington', 'NZST-12NZDT,M9.5.0,M4.1.0/3'],
+      ['tzOther', 'utc', 'UTC', 'UTC (universal time)', 'UTC (temps universel)', 'UTC0']
+    ].map((z) => ({ region: z[0], id: z[1], iana: z[2], names: [z[3], z[4]], posix: z[5], dst: z[5].includes(',') }));
+    const nowMs = this.state.now || Date.now();
+    const tzOff = (iana) => {
+      try {
+        const p = new Intl.DateTimeFormat('en', { timeZone: iana, timeZoneName: 'shortOffset' }).formatToParts(nowMs).find((x) => x.type === 'timeZoneName');
+        return p.value.replace('GMT', 'UTC').replace(/^UTC$/, 'UTC+0');
+      } catch (e) { return ''; }
+    };
+    const tzClock = (iana) => {
+      try {
+        const d = new Date(nowMs), o = { timeZone: iana };
+        const wd = new Intl.DateTimeFormat(en ? 'en-GB' : 'fr-FR', Object.assign({ weekday: 'short' }, o)).format(d).replace('.', '');
+        const dm = new Intl.DateTimeFormat(en ? 'en-GB' : 'fr-FR', Object.assign({ day: 'numeric', month: 'short' }, o)).format(d).replace('.', '');
+        const hm = new Intl.DateTimeFormat('en-GB', Object.assign({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, o)).format(d);
+        return wd.charAt(0).toUpperCase() + wd.slice(1) + ', ' + dm + ' ' + hm;
+      } catch (e) { return ''; }
+    };
+    const tzZone = ZONES.find((z) => z.id === this.state.tz) || ZONES[1];
+    const tzItems = [];
+    ZONES.forEach((z, i) => {
+      const first = !i || ZONES[i - 1].region !== z.region, last = i === ZONES.length - 1 || ZONES[i + 1].region !== z.region;
+      if (first) tzItems.push({ isHead: true, isZone: false, head: t[z.region] });
+      const on = z.id === tzZone.id;
+      tzItems.push({ isHead: false, isZone: true, name: z.names[en ? 0 : 1], offset: tzOff(z.iana), checked: on ? 'true' : 'false',
+        ring: on ? '#ededed' : '#4a4c55', dot: on ? '#ededed' : 'transparent',
+        sep: first ? '0' : '1px solid #33353d', radius: first && last ? '10px' : first ? '10px 10px 0 0' : last ? '0 0 10px 10px' : '0',
+        pick: () => this.setShared('tz', 'cezanne.tz', z.id) });
+    });
     const noLink = !rooms.some((r) => this.state.linked[r.id]);
     return {
       t: t,
       heading: headings[view],
       isList: view === 'list', isSub: view !== 'list',
       isRooms: view === 'rooms', isHeater: view === 'heater', isPresets: view === 'presets',
-      isWifi: view === 'wifi', isWeather: view === 'weather', isAbout: view === 'about', isLang: view === 'lang',
+      isWifi: view === 'wifi', isWeather: view === 'weather', isAbout: view === 'about', isLang: view === 'lang', isTz: view === 'tz',
+      tzNow: tzClock(tzZone.iana), tzNowSub: tzOff(tzZone.iana) + ' · ' + (tzZone.dst ? t.tzDst : t.tzNoDst),
+      tzItems: tzItems,
       langRows: [['en', 'English'], ['fr', 'Français']].map((o) => ({ code: o[0], name: o[1], checked: lang === o[0] ? 'true' : 'false',
         ring: lang === o[0] ? '#ededed' : '#4a4c55', dot: lang === o[0] ? '#ededed' : 'transparent', pick: () => this.setShared('lang', 'cezanne.lang', o[0]) })),
       grpHomeRows: [
@@ -428,6 +512,7 @@ class Component extends DCLogic {
       ],
       grpPanelRows: [
         row('language', en ? 'English' : 'Français', go('lang')),
+        row('timeZone', tzZone.names[en ? 0 : 1].split(' · ')[0] + ' · ' + tzOff(tzZone.iana), go('tz')),
         row('weather', this.state.place.name + ' · ' + (this.state.wunit === 'f' ? '°F' : '°C'), () => this.setState({ view: 'weather', placeResults: null }))
       ],
       grpSystemRows: [

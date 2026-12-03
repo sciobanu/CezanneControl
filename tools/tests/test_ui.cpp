@@ -374,16 +374,38 @@ TEST(ui_settings_groups_order_and_fit) {  // canvas "Settings": Home, Panel, Con
   reset(true, HMode::Comfort, 21);
   ui::screen = ui::SETTINGS;
   drawNow();
-  const ui::Screen order[7] = {ui::S_ROOMS, ui::S_HEATER, ui::S_PRESETS, ui::S_LANG, ui::S_WEATHER, ui::S_WIFI, ui::S_ABOUT};
+  const ui::Screen order[8] = {ui::S_ROOMS, ui::S_HEATER, ui::S_PRESETS, ui::S_LANG, ui::S_TZ, ui::S_WEATHER, ui::S_WIFI, ui::S_ABOUT};
   float prev = 0;
-  for (int i = 0; i < 7; i++) {
+  for (int i = 0; i < 8; i++) {
     const ui::Rect *r = ui::hitRect(ui::A_OPEN, order[i]);
     CHECK(r != nullptr);
     if (!r) continue;
-    CHECK(r->y > prev); CHECK(r->h == 46); CHECK(r->y + r->h <= 480);
+    CHECK(r->y > prev); CHECK(r->h == 43); CHECK(r->y + r->h <= 480);
     prev = r->y;
   }
   CHECK(!ui::hitRect(ui::A_LANG, 0));  // language is a row now, not an inline switch
+}
+TEST(ui_time_zone_screen) {
+  reset(true, HMode::Comfort, 21);
+  ui::tzSel = TZ_DEFAULT; ui::tzChanged = false; ui::fr = false;
+  ui::env.utc = 1796310000;  // 2026-12-03, winter in Europe
+  char b[64]; uint32_t dot;
+  CHECK(!ui::settingsValue(ui::S_TZ, b, sizeof b, dot)); CHECK_EQ_STR(b, "Paris · UTC+1");
+  ui::screen = ui::SETTINGS;
+  CHECK(tapHit(ui::A_OPEN, ui::S_TZ)); CHECK(ui::screen == ui::S_TZ);
+  int buc = zoneIndex("bucharest");
+  CHECK(tapHit(ui::A_TZ, buc)); CHECK(ui::tzSel == buc); CHECK(ui::tzChanged);
+  ui::tzChanged = false;
+  CHECK(tapHit(ui::A_TZ, buc)); CHECK(!ui::tzChanged);  // already chosen
+  ui::fr = true;
+  ui::settingsValue(ui::S_TZ, b, sizeof b, dot); CHECK_EQ_STR(b, "Bucarest · UTC+2");
+  ui::fr = false;
+  ui::tzSel = zoneIndex("sydney"); ui::settingsValue(ui::S_TZ, b, sizeof b, dot); CHECK_EQ_STR(b, "Sydney · UTC+11");  // summer there
+  ui::pane = 1000; drawNow();  // the list scrolls down to UTC
+  CHECK(hasHit(ui::A_TZ, NZONES - 1));
+  CHECK(tapHit(ui::A_BACK)); CHECK(ui::screen == ui::SETTINGS);
+  CHECK(sent.empty());
+  ui::tzSel = TZ_DEFAULT;
 }
 TEST(ui_settings_language_subscreen) {
   reset(true, HMode::Comfort, 21);
@@ -821,7 +843,7 @@ int main() {
   RUN(ui_selection_kept_by_id);
   RUN(ui_room_preset_each_heater_in_turn); RUN(ui_room_dial_and_power_each_heater); RUN(ui_room_skips_offline_heater);
   RUN(ui_room_shows_first_online_heater); RUN(ui_away_each_heater_restored); RUN(ui_away_memory_roundtrip); RUN(ui_apply_devices_by_id_and_name);
-  RUN(ui_settings_groups_order_and_fit); RUN(ui_settings_language_subscreen); RUN(ui_settings_devices_row); RUN(ui_settings_wifi_and_lang_values);
+  RUN(ui_settings_groups_order_and_fit); RUN(ui_time_zone_screen); RUN(ui_settings_language_subscreen); RUN(ui_settings_devices_row); RUN(ui_settings_wifi_and_lang_values);
   RUN(ui_settings_navigation); RUN(ui_rename_room_via_keyboard); RUN(ui_rooms_add_remove); RUN(ui_presets_screen_bump); RUN(ui_preset_uses_room_own_value); RUN(ui_all_comfort_each_room_value);
   RUN(ui_away_ignores_room_own); RUN(ui_room_presets_screen);
   RUN(ui_fit_text_ellipsis); RUN(ui_test_button_disabled_without_keys); RUN(ui_device_page_sets_room_and_removes); RUN(ui_add_heater_flow); RUN(ui_nowifi_opens_wifi_screen); RUN(ui_wifi_screen_flow); RUN(ui_select_room_marks_settings); RUN(ui_utf8_invalid_stops_at_nul); RUN(ui_wifi_offline_saved_network_pickable); RUN(ui_wifi_scan_failed_notice); RUN(ui_test_result_cleared_on_leave);

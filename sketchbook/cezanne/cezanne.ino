@@ -7,6 +7,7 @@
 #include <WiFi.h>
 #include <time.h>
 #include <Preferences.h>
+#include <nvs.h>
 #include "Arduino_GFX_Library.h"
 #include "TouchDrvGT911.hpp"
 #include "pin_config.h"
@@ -18,7 +19,6 @@
 
 #define CLOUD_READ_ONLY 0  // 1: read the heater only; 0: panel actions command it
 
-const char *TIME_ZONE = "CET-1CEST,M3.5.0,M10.5.0/3";  // Europe/Paris
 const uint32_t OFFLINE_AFTER_MS = 8000;  // grace period before the No Wi-Fi screen
 const uint32_t AUTO_RETRY_MS = 30000;    // "Retrying automatically every 30 s."
 const uint32_t TEST_TIMEOUT_MS = 20000;
@@ -72,6 +72,15 @@ void loadAway() {
   h.awayT = prefs.getFloat("awT", 0);
   prefs.putString("awDev", ui::encodeAway().c_str());
   prefs.remove("awOn"); prefs.remove("awDp"); prefs.remove("awT");
+}
+
+// Free resources, for planning further features.
+void logMemory() {
+  nvs_stats_t st;
+  bool nvsOk = nvs_get_stats(NULL, &st) == ESP_OK;
+  Serial.printf("[mem] heap free %u / %u (min %u, largest block %u), PSRAM free %u / %u, NVS entries used %u / %u\n",
+                (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getHeapSize(), (unsigned)ESP.getMinFreeHeap(), (unsigned)ESP.getMaxAllocHeap(),
+                (unsigned)ESP.getFreePsram(), (unsigned)ESP.getPsramSize(), nvsOk ? (unsigned)st.used_entries : 0, nvsOk ? (unsigned)st.total_entries : 0);
 }
 
 void loadSettings() {
@@ -260,12 +269,16 @@ void setup() {
 
   prefs.begin("cezanne", false);
   ui::fr = prefs.getString("lang", "en") == "fr";
+  int tz = zoneIndex(prefs.getString("tz", "").c_str());  // Settings › Time zone; Paris until one is chosen
+  ui::tzSel = tz >= 0 ? tz : TZ_DEFAULT;
+  if (prefs.isKey("wxTz")) prefs.remove("wxTz");  // left by a test build that took the zone from the weather place
   loadSettings();
 
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.begin(ui::cfg.ssid, ui::cfg.pass);
-  configTzTime(TIME_ZONE, "pool.ntp.org", "time.google.com");
+  configTzTime(ZONES[ui::tzSel].posix, "pool.ntp.org", "time.google.com");
+  Serial.printf("[time] zone %s (%s)\n", ZONES[ui::tzSel].id, ZONES[ui::tzSel].posix);
 
   ui::env.ssid = ui::cfg.ssid;
   ui::onCommand = cloudSubmit;
@@ -297,6 +310,7 @@ void loop() {
   // clock
   time_t t = time(nullptr);
   ui::env.timeValid = t > 1700000000;
+  ui::env.utc = t;
   localtime_r(&t, &ui::env.t);
   if (ui::env.t.tm_min != lastMinute) { lastMinute = ui::env.t.tm_min; ui::dirty = true; }
   ui::env.offline = offline;
@@ -323,6 +337,16 @@ void loop() {
   if (spinning && now - lastSpin >= 60) { lastSpin = now; ui::dirty = true; }
 
   if (ui::langChanged) { ui::langChanged = false; prefs.putString("lang", ui::fr ? "fr" : "en"); }
+  if (ui::tzChanged) {  // the clock follows the new zone at once
+    ui::tzChanged = false;
+    setenv("TZ", ZONES[ui::tzSel].posix, 1);
+    tzset();
+    prefs.putString("tz", ZONES[ui::tzSel].id);
+    Serial.printf("[time] zone %s (%s)\n", ZONES[ui::tzSel].id, ZONES[ui::tzSel].posix);
+    ui::dirty = true;
+  }
+  static uint32_t memAt = 0;
+  if (!memAt || (now - memAt > 60000 && memAt < 60000)) { memAt = now | 1; logMemory(); }  // at start and after a minute
   if (ui::awayChanged) { ui::awayChanged = false; saveAway(); }
   if (ui::settingsChanged) { ui::settingsChanged = false; saveSettings(); cloudSetDevices(ui::cfg); }
   wifiScreen(now);

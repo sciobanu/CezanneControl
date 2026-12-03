@@ -32,6 +32,7 @@ int main(int argc, char **argv) {
   const char *dir = argv[1];
   static uint16_t buf[480 * 480];
   char p[512];
+  ui::env.utc = 1796419980;  // 2026-12-04 19:53 UTC, matches the fixed local time below
   ui::env.offline = false; ui::env.timeValid = true; ui::env.ssid = "MyHomeWiFi"; ui::env.now = 1000;
   settingsDefaults(ui::cfg, "MyHomeWiFi", "");
   addDevice(ui::cfg, "devfake00xxxxxxxxxxxxx", "Radiateur Salon1"); setDevRoom(ui::cfg, "devfake00xxxxxxxxxxxxx", 1);
@@ -64,7 +65,7 @@ int main(int argc, char **argv) {
     ui::fr = lang; const char *l = lang ? "fr" : "en";
     struct { const char *name; ui::Screen sc; } subs[] = {
       {"settings_list", ui::SETTINGS}, {"rooms", ui::S_ROOMS}, {"heater", ui::S_HEATER}, {"presets", ui::S_PRESETS}, {"room_presets", ui::S_ROOMPRE},
-      {"device", ui::S_DEVICE}, {"about", ui::S_ABOUT}, {"language", ui::S_LANG}, {"main_rooms", ui::MAIN}};
+      {"device", ui::S_DEVICE}, {"about", ui::S_ABOUT}, {"language", ui::S_LANG}, {"timezone", ui::S_TZ}, {"main_rooms", ui::MAIN}};
     for (auto &sb : subs) {
       ui::screen = sb.sc; ui::pane = 0; ui::draw(buf);
       snprintf(p, sizeof p, "%s/%s_%s.ppm", dir, sb.name, l); save(p);
