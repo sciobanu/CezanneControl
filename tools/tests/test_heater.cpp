@@ -42,6 +42,14 @@ TEST(heater_account_heaters) {  // Add heater: the account's heaters (category q
   CHECK(parseAccountHeaters("{\"success\":true,\"result\":[{\"id\":\"x\",\"name\":\"Lamp\",\"category\":\"dj\"}]}", f, 8) == 0);
   CHECK(parseAccountHeaters("{\"success\":false}", f, 8) == -1);
 }
+TEST(heater_project_heaters) {  // Add heater without an account uid: the project's devices (result.devices)
+  std::string j = fixture("tuya_project_devices.json");
+  Found f[8];
+  CHECK(parseAccountHeaters(j.c_str(), f, 8) == 2);  // the sensor is not a heater
+  CHECK_EQ_STR(f[0].id, "devfake00aaaaaaaaaaaaa"); CHECK_EQ_STR(f[0].name, "Radiateur Salon1"); CHECK(f[0].online);
+  CHECK_EQ_STR(f[1].name, "Radiateur Salon2"); CHECK(!f[1].online);
+  CHECK_EQ_STR(PROJECT_DEVICES_PATH, "/v1.0/iot-01/associated-users/devices?size=20");
+}
 TEST(heater_queue_temp_per_heater) {  // a room drag sends one temp_set per heater, each merged with its own
   CmdQueue q; Cmd c;
   Cmd a = forDev(cmdInt("temp_set", 200), S1); a.id = 1; q.push(a, 0);
@@ -172,7 +180,7 @@ int main() {
   RUN(heater_tempdp); RUN(heater_poll); RUN(heater_body); RUN(heater_debounce_collapses); RUN(heater_fifo);
   RUN(heater_debounce_held_while_dragging); RUN(heater_debounce_now_before_push); RUN(heater_clear_returns_last_id);
   RUN(heater_fail_backoff); RUN(heater_touch_wakes_poll); RUN(heater_time_wait); RUN(heater_raw_mode_kept);
-  RUN(heater_devices_path); RUN(heater_parse_devices_by_id); RUN(heater_parse_devices_failure); RUN(heater_account_heaters);
+  RUN(heater_devices_path); RUN(heater_parse_devices_by_id); RUN(heater_parse_devices_failure); RUN(heater_account_heaters); RUN(heater_project_heaters);
   RUN(heater_queue_temp_per_heater); RUN(heater_queue_room_of_heaters_fits);
   return REPORT("test_heater");
 }

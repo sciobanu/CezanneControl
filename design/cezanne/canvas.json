@@ -56,6 +56,21 @@
       "w": 480,
       "x": 1120,
       "y": 600
+    },
+    "Updates.dc.html": {
+      "h": 480,
+      "is_interactive": true,
+      "title": "Firmware updates and Tuya account (proposal)",
+      "w": 480,
+      "x": 0,
+      "y": 2400
+    },
+    "UpdateStates.dc.html": {
+      "h": 480,
+      "title": "Updates: success and when something goes wrong (proposal)",
+      "w": 2010,
+      "x": 560,
+      "y": 2400
     }
   },
   "createdOnFiles": {
@@ -71,7 +86,8 @@
     "timezone",
     "devices",
     "note-ix9110",
-    "presets"
+    "presets",
+    "updates"
   ],
   "notes": {
     "timezone": {
@@ -114,6 +130,14 @@
       "w": 420,
       "x": 560,
       "y": 1800
+    },
+    "updates": {
+      "fill": "gray",
+      "size": 24,
+      "w": 460,
+      "x": 0,
+      "y": 2940,
+      "text": "Proposal: firmware updates from GitHub, no secrets in the firmware.\n• Every push of version 1.x also tags it; GitHub Actions builds the firmware from the public code and attaches it with its checksum to a GitHub Release (the build never has any secret).\n• Settings › About › Check for updates asks GitHub for the latest release, shows its version, size and notes, and installs it on Install. The panel also checks once a day so About can show “1.2 available”; nothing installs without a tap.\n• Install downloads into the spare program slot (progress, Cancel), checks the checksum, restarts. The new version keeps itself only after it starts and reconnects to Wi-Fi; otherwise the panel goes back to the previous version by itself.\n• Heater polling pauses during the download; heaters keep their settings. While downloading and restarting the panel shows a spinner and “Do not power off or unplug the panel”.\n• Success: after the restart About shows “Updated to Cezanne Control 1.2” with the release notes, once.\n• Settings › Tuya account (new, between Wi-Fi and About): data centre, Access ID, Access Secret, entered with the panel keyboard and kept on the panel like every other setting (secret shown only by its last 4 characters). Updates never touch settings.\n• The heater id built into today's firmware goes: the panel keeps the Tuya account id learned from the polls.\n• Move-over: one last USB update copies today's built-in keys into the settings; from then on builds carry none. A new panel without keys shows “Tuya account not set”.\n• Your board does not get every push automatically: only after you tap Install."
     }
   },
   "order": [
@@ -123,7 +147,9 @@
     "Logo.dc.html",
     "Weather.dc.html",
     "Devices.dc.html",
-    "Presets.dc.html"
+    "Presets.dc.html",
+    "Updates.dc.html",
+    "UpdateStates.dc.html"
   ],
   "pages": [],
   "title": "Cezanne Control"

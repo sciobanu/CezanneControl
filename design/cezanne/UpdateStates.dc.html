@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cezanne Control update outcomes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0;background:#141519}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 2010px; height: 480px; display: flex; gap: 30px; font-family: Ubuntu, sans-serif; color: #ededed; background: #141519">
+  <sc-for list="{{ panels }}" as="p" hint-placeholder-count="3">
+    <div style="width: 480px; height: 480px; flex: 0 0 auto; box-sizing: border-box; background: #1c1d22; display: flex; flex-direction: column; overflow: hidden">
+      <header style="height: 50px; flex: 0 0 auto; margin: 0 12px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #363941">
+        <span style="width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid #4a4c55; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg>
+        </span>
+        <h1 style="margin: 0; font-size: 16px; font-weight: 700; letter-spacing: 0.02em">{{ p.heading }}</h1>
+        <span style="margin-left: auto; font-size: 11px; color: #8b8d96; letter-spacing: 0.06em">{{ p.caption }}</span>
+      </header>
+      <div style="flex: 1 1 auto; padding: 8px 12px; display: flex; flex-direction: column; gap: 8px">
+        <sc-if value="{{ p.showFw }}" hint-placeholder-val="{{ true }}">
+          <div style="border-radius: 10px; background: #25262b; padding: 10px 14px; display: flex; font-size: 14px">
+            <span style="flex: 1 1 auto; font-size: 13px; color: #a1a1aa">{{ p.fwLabel }}</span>
+            <span>Cezanne Control · {{ p.fw }}</span>
+          </div>
+          <h2 style="margin: 4px 2px 0; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; color: #a1a1aa">{{ p.group }}</h2>
+        </sc-if>
+        <section style="border-radius: 10px; background: #25262b; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+          <div style="display: flex; align-items: center; gap: 10px">
+            <span style="width: 10px; height: 10px; border-radius: 50%; background: {{ p.color }}; flex: 0 0 auto" aria-hidden="true"></span>
+            <span style="font-size: 15px; font-weight: 500; color: {{ p.color }}">{{ p.title }}</span>
+          </div>
+          <p style="margin: 0; font-size: 13px; line-height: 1.5; color: #d4d4d8">{{ p.body }}</p>
+          <div style="display: flex; gap: 10px; justify-content: flex-end">
+            <sc-if value="{{ p.hasSecond }}" hint-placeholder-val="{{ true }}">
+              <button style="height: 44px; padding: 0 18px; border-radius: 22px; border: 1.5px solid #4a4c55; background: transparent; color: #ededed; font-size: 13px; font-weight: 500">{{ p.second }}</button>
+            </sc-if>
+            <button style="height: 44px; padding: 0 18px; border-radius: 22px; border: 0; background: #ededed; color: #1c1d22; font-size: 13px; font-weight: 500">{{ p.main }}</button>
+          </div>
+        </section>
+        <p style="margin: 0 2px; font-size: 12px; line-height: 1.45; color: #a1a1aa">{{ p.hint }}</p>
+      </div>
+    </div>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2010,"height":480}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    let lang = 'en';
+    try { lang = window.localStorage.getItem('cezanne.lang') === 'fr' ? 'fr' : 'en'; } catch (e) { /* storage unavailable */ }
+    this.state = { lang: lang };
+  }
+  renderVals() {
+    const fr = this.state.lang === 'fr';
+    const en = [
+      { color: '#22c55e', caption: 'UPDATE INSTALLED', heading: 'About', showFw: true, fwLabel: 'Firmware', fw: '1.2', group: 'FIRMWARE UPDATES',
+        title: 'Updated to Cezanne Control 1.2',
+        body: 'Installed today 16:54. The new version started and reconnected to Wi-Fi and the heaters. Your settings were kept.',
+        hasSecond: false, second: '', main: 'OK',
+        hint: 'After the restart the panel opens About with this message, once; OK returns to the main screen. The release notes are shown under the title on the panel.' },
+      { color: '#fb923c', caption: 'DOWNLOAD FAILED', heading: 'About', showFw: true, fwLabel: 'Firmware', fw: '1.1', group: 'FIRMWARE UPDATES',
+        title: 'Version 1.2 could not be installed',
+        body: 'The connection dropped at 63 % (or the file did not match its checksum). Nothing was changed: the panel still runs 1.1.',
+        hasSecond: true, second: 'Close', main: 'Try again',
+        hint: 'Polling of the heaters resumed. A half-downloaded file is never started.' },
+      { color: '#fb923c', caption: 'WENT BACK', heading: 'About', showFw: true, fwLabel: 'Firmware', fw: '1.1', group: 'FIRMWARE UPDATES',
+        title: 'Version 1.2 did not start correctly',
+        body: 'It restarted before it could reconnect to Wi-Fi, so the panel went back to 1.1 by itself. Your settings were not touched.',
+        hasSecond: false, second: '', main: 'OK',
+        hint: 'Shown once after the return. Check for updates again later: 1.2 will be offered until a newer version replaces it.' },
+      { color: '#fb923c', caption: 'FIRST START, NO ACCOUNT', heading: 'Cezanne Control', showFw: false,
+        title: 'Tuya account not set',
+        body: 'This panel has no Tuya keys yet, so it cannot reach the heaters. Enter the Access ID, Access Secret and data centre of your Tuya cloud project.',
+        hasSecond: false, second: '', main: 'Set up account',
+        hint: 'Shown on the main screen instead of the rooms. Your current panel never sees this: its keys move into the settings on the last USB update.' }
+    ];
+    const frP = [
+      { color: '#22c55e', caption: 'MISE À JOUR INSTALLÉE', heading: 'À propos', showFw: true, fwLabel: 'Logiciel', fw: '1.2', group: 'MISES À JOUR DU LOGICIEL',
+        title: 'Mis à jour : Cezanne Control 1.2',
+        body: 'Installé aujourd’hui à 16:54. La nouvelle version a démarré et s’est reconnectée au Wi-Fi et aux chauffages. Vos réglages ont été conservés.',
+        hasSecond: false, second: '', main: 'OK',
+        hint: 'Après le redémarrage, le panneau ouvre À propos avec ce message, une seule fois ; OK revient à l’écran principal.' },
+      { color: '#fb923c', caption: 'ÉCHEC DU TÉLÉCHARGEMENT', heading: 'À propos', showFw: true, fwLabel: 'Logiciel', fw: '1.1', group: 'MISES À JOUR DU LOGICIEL',
+        title: 'La version 1.2 n’a pas pu être installée',
+        body: 'La connexion a été coupée à 63 % (ou le fichier ne correspondait pas à sa somme de contrôle). Rien n’a changé : le panneau utilise toujours 1.1.',
+        hasSecond: true, second: 'Fermer', main: 'Réessayer',
+        hint: 'Le panneau interroge de nouveau les chauffages. Un fichier incomplet n’est jamais démarré.' },
+      { color: '#fb923c', caption: 'RETOUR ARRIÈRE', heading: 'À propos', showFw: true, fwLabel: 'Logiciel', fw: '1.1', group: 'MISES À JOUR DU LOGICIEL',
+        title: 'La version 1.2 n’a pas démarré correctement',
+        body: 'Elle a redémarré avant de se reconnecter au Wi-Fi ; le panneau est revenu seul à 1.1. Vos réglages n’ont pas été touchés.',
+        hasSecond: false, second: '', main: 'OK',
+        hint: 'Affiché une fois après le retour. Réessayez plus tard : 1.2 reste proposée jusqu’à une version plus récente.' },
+      { color: '#fb923c', caption: 'PREMIER DÉMARRAGE, SANS COMPTE', heading: 'Cezanne Control', showFw: false,
+        title: 'Compte Tuya non configuré',
+        body: 'Ce panneau n’a pas encore de clés Tuya et ne peut donc pas joindre les chauffages. Saisissez l’Access ID, l’Access Secret et le centre de données de votre projet cloud Tuya.',
+        hasSecond: false, second: '', main: 'Configurer le compte',
+        hint: 'Affiché sur l’écran principal à la place des pièces. Votre panneau actuel ne le verra jamais : ses clés passent dans les réglages lors de la dernière mise à jour par USB.' }
+    ];
+    return { panels: fr ? frP : en };
+  }
+}
+</script>
+</body>
+</html>

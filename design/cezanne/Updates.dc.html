@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cezanne Control firmware updates</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0;background:#1c1d22}
+a{color:#ededed}a:hover{color:#ffffff}
+button{font-family:inherit;cursor:pointer}
+button:disabled{cursor:default;opacity:0.35}
+a:focus-visible,button:focus-visible{outline:2px solid #60a5fa;outline-offset:2px}
+.pane{scrollbar-width:thin;scrollbar-color:#3a3c44 transparent}
+.pane::-webkit-scrollbar{width:2px}
+.pane::-webkit-scrollbar-thumb{background:#4a4c55;border-radius:1px}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</helmet>
+<div style="position: relative; width: 480px; height: 480px; box-sizing: border-box; background: #1c1d22; color: #ededed; font-family: Ubuntu, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+  <header style="height: 50px; flex: 0 0 auto; margin: 0 12px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #363941">
+    <sc-if value="{{ isList }}" hint-placeholder-val="{{ true }}">
+      <a href="Settings.dc.html" aria-label="{{ t.backSettings }}" style="width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid #4a4c55; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; text-decoration: none">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+      </a>
+    </sc-if>
+    <sc-if value="{{ isSub }}" hint-placeholder-val="{{ false }}">
+      <button onClick="{{ goBack }}" disabled="{{ locked }}" aria-label="{{ backAria }}" style="width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid #4a4c55; box-sizing: border-box; background: transparent; color: #ededed; display: inline-flex; align-items: center; justify-content: center; padding: 0">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+      </button>
+    </sc-if>
+    <h1 style="margin: 0; flex: 1 1 auto; font-size: 16px; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ heading }}</h1>
+  </header>
+
+  <div class="pane" style="flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 12px 10px; box-sizing: border-box">
+
+    <sc-if value="{{ isList }}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <h2 style="margin: 6px 2px 0; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; color: #a1a1aa">{{ t.grpSystem }}</h2>
+        <div style="border-radius: 10px; background: #25262b">
+          <sc-for list="{{ listRows }}" as="r" hint-placeholder-count="3">
+            <button onClick="{{ r.open }}" aria-label="{{ r.aria }}" style="width: 100%; height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 14px; border: 0; border-top: {{ r.sep }}; background: transparent; color: #ededed; text-align: left">
+              <span style="flex: 1 1 auto; font-size: 15px">{{ r.label }}</span>
+              <span style="width: 8px; height: 8px; border-radius: 50%; background: {{ r.dot }}" aria-hidden="true"></span>
+              <span style="font-size: 13px; color: {{ r.fg }}">{{ r.value }}</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+            </button>
+          </sc-for>
+        </div>
+        <p style="margin: 0 2px; font-size: 12px; line-height: 1.45; color: #a1a1aa">{{ t.listHint }}</p>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isAbout }}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <dl style="margin: 0; border-radius: 10px; background: #25262b; padding: 2px 14px; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 16px">
+          <dt style="font-size: 13px; color: #a1a1aa; padding: 9px 0; border-bottom: 1px solid #363941">{{ t.device }}</dt>
+          <dd style="margin: 0; font-size: 14px; padding: 9px 0; border-bottom: 1px solid #363941; text-align: right">Waveshare ESP32-S3-Touch-LCD-4B</dd>
+          <dt style="font-size: 13px; color: #a1a1aa; padding: 9px 0; border-bottom: 1px solid #363941">{{ t.firmware }}</dt>
+          <dd style="margin: 0; font-size: 14px; padding: 9px 0; border-bottom: 1px solid #363941; text-align: right">Cezanne Control · {{ current }}</dd>
+          <dt style="font-size: 13px; color: #a1a1aa; padding: 9px 0">{{ t.source }}</dt>
+          <dd style="margin: 0; font-size: 14px; padding: 9px 0; text-align: right"><a href="https://github.com/sciobanu/CezanneControl">github.com/sciobanu/CezanneControl</a></dd>
+        </dl>
+
+        <h2 style="margin: 4px 2px 0; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; color: #a1a1aa">{{ t.updates }}</h2>
+        <section aria-live="polite" style="border-radius: 10px; background: #25262b; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
+
+          <sc-if value="{{ stIdle }}" hint-placeholder-val="{{ true }}">
+            <div style="display: flex; align-items: center; gap: 12px">
+              <div style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 3px">
+                <span style="font-size: 15px">{{ idleTitle }}</span>
+                <span style="font-size: 12px; color: #a1a1aa">{{ lastChecked }}</span>
+              </div>
+              <button onClick="{{ check }}" style="height: 44px; padding: 0 16px; border-radius: 22px; border: 1.5px solid #4a4c55; background: transparent; color: #ededed; font-size: 13px; white-space: nowrap">{{ t.check }}</button>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ stChecking }}" hint-placeholder-val="{{ false }}">
+            <div style="height: 44px; display: flex; align-items: center; gap: 12px">
+              <span aria-hidden="true" style="width: 18px; height: 18px; border-radius: 50%; border: 2px solid #4a4c55; border-top-color: #ededed; animation: spin 0.9s linear infinite"></span>
+              <span style="font-size: 15px">{{ t.checking }}</span>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ stAvailable }}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 8px">
+              <div style="display: flex; align-items: baseline; gap: 8px">
+                <span style="width: 8px; height: 8px; border-radius: 50%; background: #ededed; align-self: center" aria-hidden="true"></span>
+                <span style="flex: 1 1 auto; font-size: 15px; font-weight: 500">{{ availTitle }}</span>
+                <span style="font-size: 12px; color: #a1a1aa">{{ availMeta }}</span>
+              </div>
+              <ul style="margin: 0; padding: 0 0 0 18px; font-size: 13px; line-height: 1.5; color: #d4d4d8">
+                <sc-for list="{{ notes }}" as="n" hint-placeholder-count="3"><li>{{ n }}</li></sc-for>
+              </ul>
+              <div style="display: flex; align-items: center; gap: 12px">
+                <span style="flex: 1 1 auto; font-size: 12px; line-height: 1.45; color: #a1a1aa">{{ t.kept }}</span>
+                <button onClick="{{ install }}" style="height: 44px; padding: 0 20px; border-radius: 22px; border: 0; background: #ededed; color: #1c1d22; font-size: 14px; font-weight: 500; white-space: nowrap">{{ t.install }}</button>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ stDone }}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 8px">
+              <div style="display: flex; align-items: center; gap: 12px">
+                <span style="width: 32px; height: 32px; flex: 0 0 auto; border-radius: 50%; background: #22c55e; display: inline-flex; align-items: center; justify-content: center" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1c1d22" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+                </span>
+                <div style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 3px">
+                  <span style="font-size: 15px; font-weight: 500">{{ doneTitle }}</span>
+                  <span style="font-size: 12px; color: #a1a1aa">{{ t.doneSub }}</span>
+                </div>
+              </div>
+              <ul style="margin: 0; padding: 0 0 0 18px; font-size: 13px; line-height: 1.5; color: #d4d4d8">
+                <sc-for list="{{ notes }}" as="n" hint-placeholder-count="3"><li>{{ n }}</li></sc-for>
+              </ul>
+              <div style="display: flex; align-items: center; gap: 12px">
+                <span style="flex: 1 1 auto; font-size: 12px; line-height: 1.45; color: #a1a1aa">{{ t.doneKept }}</span>
+                <button onClick="{{ doneOk }}" style="height: 44px; padding: 0 22px; border-radius: 22px; border: 0; background: #ededed; color: #1c1d22; font-size: 14px; font-weight: 500">OK</button>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ stDownloading }}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 8px">
+              <div style="display: flex; align-items: baseline">
+                <span aria-hidden="true" style="width: 14px; height: 14px; margin-right: 10px; align-self: center; border-radius: 50%; border: 2px solid #4a4c55; border-top-color: #ededed; animation: spin 0.9s linear infinite"></span>
+                <span style="flex: 1 1 auto; font-size: 15px">{{ dlTitle }}</span>
+                <span style="font-size: 15px; font-weight: 500">{{ pctText }}</span>
+              </div>
+              <div role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ pct }}" aria-label="{{ dlTitle }}" style="height: 8px; border-radius: 4px; background: #33353d; overflow: hidden">
+                <div style="height: 100%; width: {{ pctWidth }}; background: #ededed; border-radius: 4px"></div>
+              </div>
+              <div role="note" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; background: #33353d">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ededed" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v8"></path><path d="M6.4 6.6a8 8 0 1 0 11.2 0"></path></svg>
+                <span style="font-size: 13px; font-weight: 500; line-height: 1.4">{{ t.noPower }}</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 12px">
+                <span style="flex: 1 1 auto; font-size: 12px; line-height: 1.45; color: #a1a1aa">{{ dlHint }}</span>
+                <button onClick="{{ cancel }}" disabled="{{ verifying }}" style="height: 44px; padding: 0 16px; border-radius: 22px; border: 1.5px solid #4a4c55; background: transparent; color: #ededed; font-size: 13px">{{ t.cancel }}</button>
+              </div>
+            </div>
+          </sc-if>
+        </section>
+
+        <button onClick="{{ restartPanel }}" disabled="{{ locked }}" style="align-self: flex-start; height: 44px; padding: 0 16px; border-radius: 22px; border: 1.5px solid #4a4c55; background: transparent; color: #ededed; font-size: 13px; display: inline-flex; align-items: center; gap: 8px">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"></path><path d="M20 4v5h-5"></path></svg>
+          {{ t.restart }}
+        </button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isTuya }}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div style="border-radius: 10px; background: #25262b; padding: 12px 14px; display: flex; align-items: center; gap: 12px">
+          <span style="width: 10px; height: 10px; border-radius: 50%; background: {{ accDot }}" aria-hidden="true"></span>
+          <div style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 3px">
+            <span style="font-size: 15px; color: {{ accFg }}">{{ accTitle }}</span>
+            <span style="font-size: 12px; color: #a1a1aa">{{ accSub }}</span>
+          </div>
+          <button onClick="{{ testAcc }}" disabled="{{ accEmpty }}" style="height: 40px; padding: 0 14px; border-radius: 20px; border: 1.5px solid #4a4c55; background: transparent; color: #ededed; font-size: 13px; white-space: nowrap">{{ t.test }}</button>
+        </div>
+
+        <div style="border-radius: 10px; background: #25262b">
+          <sc-for list="{{ fields }}" as="f" hint-placeholder-count="3">
+            <button onClick="{{ f.edit }}" aria-label="{{ f.aria }}" style="width: 100%; height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 14px; border: 0; border-top: {{ f.sep }}; background: transparent; color: #ededed; text-align: left">
+              <span style="flex: 0 0 auto; width: 150px; font-size: 14px">{{ f.label }}</span>
+              <span style="flex: 1 1 auto; text-align: right; font-size: 14px; font-family: {{ f.font }}; color: {{ f.fg }}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ f.value }}</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+            </button>
+          </sc-for>
+        </div>
+        <p style="margin: 0 2px; font-size: 12px; line-height: 1.45; color: #a1a1aa">{{ editHint }}</p>
+        <p style="margin: 0 2px; font-size: 12px; line-height: 1.45; color: #a1a1aa">{{ t.tuyaHint }}</p>
+        <button onClick="{{ toggleEmpty }}" style="align-self: flex-start; height: 36px; padding: 0 12px; border-radius: 18px; border: 1px dashed #4a4c55; background: transparent; color: #a1a1aa; font-size: 12px">{{ demoLabel }}</button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isDc }}" hint-placeholder-val="{{ false }}">
+      <div role="radiogroup" aria-label="{{ t.dc }}" style="border-radius: 10px; background: #25262b">
+        <sc-for list="{{ dcRows }}" as="d" hint-placeholder-count="7">
+          <button role="radio" aria-checked="{{ d.checked }}" onClick="{{ d.pick }}" style="width: 100%; height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border: 0; border-top: {{ d.sep }}; background: transparent; color: #ededed; text-align: left">
+            <span style="flex: 1 1 auto; font-size: 15px">{{ d.name }}</span>
+            <span style="font-size: 12px; color: #a1a1aa">{{ d.host }}</span>
+            <span style="width: 20px; height: 20px; border-radius: 50%; border: 2px solid {{ d.ring }}; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center"><span style="width: 10px; height: 10px; border-radius: 50%; background: {{ d.dot }}"></span></span>
+          </button>
+        </sc-for>
+      </div>
+    </sc-if>
+  </div>
+
+  <sc-if value="{{ restarting }}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="position: absolute; inset: 0; background: #111215; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px">
+      <span aria-hidden="true" style="width: 28px; height: 28px; border-radius: 50%; border: 3px solid #33353d; border-top-color: #ededed; animation: spin 0.9s linear infinite"></span>
+      <span style="font-size: 17px">{{ restartTitle }}</span>
+      <span style="display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 18px; background: #25262b; font-size: 13px; font-weight: 500">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ededed" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v8"></path><path d="M6.4 6.6a8 8 0 1 0 11.2 0"></path></svg>
+        {{ t.noPower }}
+      </span>
+      <span style="font-size: 12px; color: #a1a1aa; max-width: 360px; text-align: center; line-height: 1.45">{{ t.restartSub }}</span>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const get = (k) => { try { return window.localStorage.getItem(k); } catch (e) { return null; } };
+    this.state = {
+      lang: get('cezanne.lang') === 'fr' ? 'fr' : 'en',
+      view: 'list',             // list | about | tuya | dc
+      st: 'idle',               // idle | checking | available | downloading | verifying | restarting | done
+      current: '1.1', latest: '1.2', checkedAt: null, justUpdated: false, pct: 0,
+      accEmpty: false, dc: 'eu', accTest: null
+    };
+    this.timers = [];
+  }
+  later(ms, fn) { this.timers.push(setTimeout(fn, ms)); }
+  componentWillUnmount() { this.timers.forEach(clearTimeout); }
+  tick() {
+    if (this.state.st !== 'downloading') return;
+    const p = Math.min(100, this.state.pct + 7);
+    if (p < 100) { this.setState({ pct: p }); this.later(250, () => this.tick()); return; }
+    this.setState({ pct: 100, st: 'verifying' });
+    this.later(900, () => this.setState({ st: 'restarting' }));
+    this.later(3200, () => this.setState({ st: 'done', current: this.state.latest, justUpdated: true, checkedAt: 'now', view: 'about' }));
+  }
+
+  renderVals() {
+    const fr = this.state.lang === 'fr';
+    const T = {
+      en: { about: 'About', grpSystem: 'CONNECTION AND SYSTEM', wifi: 'Wi-Fi', availShort: '{v} available', listHint: 'A new Tuya account row sits between Wi-Fi and About. The panel checks GitHub once a day; About shows when a newer version exists. Nothing installs without a tap.', backTuya: 'Back to Tuya account', tuya: 'Tuya account', dc: 'Data centre', screens: 'Screens', backSettings: 'Back to settings',
+            device: 'Device', firmware: 'Firmware', source: 'Source', updates: 'FIRMWARE UPDATES',
+            check: 'Check for updates', checking: 'Asking GitHub for the latest version…', upToDate: 'Cezanne Control {v} is the latest version',
+            notChecked: 'Version {v} installed', never: 'Not checked yet', checkedAt: 'Last checked: today {t}', justNow: 'Updated to {v} just now',
+            avail: 'Version {v} is available', meta: '1.7 MB · 4 Dec', install: 'Install',
+            notes: ['Settings › Tuya account: the Tuya keys are entered on the panel', 'Updates from Settings › About', 'Smaller fixes on the Weather page'],
+            kept: 'Rooms, heaters, presets, Wi-Fi and the Tuya account are kept.',
+            dl: 'Downloading {v}', verify: 'Checking the file…', cancel: 'Cancel',
+            noPower: 'Do not power off or unplug the panel', doneTitle: 'Updated to Cezanne Control {v}', doneSub: 'Installed today 16:54 · started and reconnected',
+            doneKept: 'Your settings were kept. This message is shown once.',
+            dlHint: 'The heaters keep their settings. Panel polling pauses until the restart.',
+            verHint: 'The file matched its checksum. Restarting…',
+            restart: 'Restart panel', restartTitle: 'Installing Cezanne Control {v}…',
+            restartSub: 'If the new version does not start and reconnect, the panel goes back to the previous one by itself.',
+            connected: 'Connected · 3 heaters', connSub: 'Last answer 12 s ago', notSet: 'Not set', notSetSub: 'Enter the keys of your Tuya cloud project',
+            testing: 'Testing…', test: 'Test', testOk: 'Connected · 3 heaters', accessId: 'Access ID', secret: 'Access Secret', empty: 'Tap to enter',
+            editHint: 'Tap a value to change it: the keyboard opens, as for the Wi-Fi password. The secret is never shown again, only its last 4 characters.',
+            tuyaHint: 'Kept only on this panel, like all other settings. Never part of the firmware or the GitHub repository; updates keep it.',
+            demoEmpty: 'Preview: panel without an account', demoFull: 'Preview: account set',
+            dcs: [['eu', 'Central Europe'], ['weu', 'Western Europe'], ['us', 'Western America'], ['ueaz', 'Eastern America'], ['in', 'India'], ['sg', 'Singapore'], ['cn', 'China']] },
+      fr: { about: 'À propos', grpSystem: 'CONNEXION ET SYSTÈME', wifi: 'Wi-Fi', availShort: '{v} disponible', listHint: 'Une nouvelle ligne Compte Tuya se place entre Wi-Fi et À propos. Le panneau consulte GitHub une fois par jour ; À propos signale une version plus récente. Rien ne s’installe sans un toucher.', backTuya: 'Retour au compte Tuya', tuya: 'Compte Tuya', dc: 'Centre de données', screens: 'Écrans', backSettings: 'Retour aux paramètres',
+            device: 'Appareil', firmware: 'Logiciel', source: 'Code source', updates: 'MISES À JOUR DU LOGICIEL',
+            check: 'Rechercher', checking: 'Recherche de la dernière version sur GitHub…', upToDate: 'Cezanne Control {v} est la dernière version',
+            notChecked: 'Version {v} installée', never: 'Pas encore vérifié', checkedAt: 'Dernière vérification : aujourd’hui {t}', justNow: 'Mis à jour en {v} à l’instant',
+            avail: 'La version {v} est disponible', meta: '1,7 Mo · 4 déc.', install: 'Installer',
+            notes: ['Paramètres › Compte Tuya : les clés Tuya se saisissent sur le panneau', 'Mises à jour depuis Paramètres › À propos', 'Petites corrections de la page Météo'],
+            kept: 'Pièces, chauffages, préréglages, Wi-Fi et compte Tuya sont conservés.',
+            dl: 'Téléchargement de {v}', verify: 'Vérification du fichier…', cancel: 'Annuler',
+            noPower: 'N’éteignez pas et ne débranchez pas le panneau', doneTitle: 'Mis à jour : Cezanne Control {v}', doneSub: 'Installé aujourd’hui à 16:54 · démarré et reconnecté',
+            doneKept: 'Vos réglages ont été conservés. Ce message n’apparaît qu’une fois.',
+            dlHint: 'Les chauffages gardent leurs réglages. Le panneau ne les interroge plus jusqu’au redémarrage.',
+            verHint: 'Le fichier correspond à sa somme de contrôle. Redémarrage…',
+            restart: 'Redémarrer', restartTitle: 'Installation de Cezanne Control {v}…',
+            restartSub: 'Si la nouvelle version ne démarre pas et ne se reconnecte pas, le panneau revient seul à la précédente.',
+            connected: 'Connecté · 3 chauffages', connSub: 'Dernière réponse il y a 12 s', notSet: 'Non configuré', notSetSub: 'Saisissez les clés de votre projet cloud Tuya',
+            testing: 'Test…', test: 'Tester', testOk: 'Connecté · 3 chauffages', accessId: 'Access ID', secret: 'Access Secret', empty: 'Toucher pour saisir',
+            editHint: 'Touchez une valeur pour la changer : le clavier s’ouvre, comme pour le mot de passe Wi-Fi. Le secret n’est plus jamais affiché, seulement ses 4 derniers caractères.',
+            tuyaHint: 'Conservé uniquement sur ce panneau, comme tous les autres réglages. Jamais dans le logiciel ni dans le dépôt GitHub ; les mises à jour le gardent.',
+            demoEmpty: 'Aperçu : panneau sans compte', demoFull: 'Aperçu : compte configuré',
+            dcs: [['eu', 'Europe centrale'], ['weu', 'Europe de l’Ouest'], ['us', 'Amérique de l’Ouest'], ['ueaz', 'Amérique de l’Est'], ['in', 'Inde'], ['sg', 'Singapour'], ['cn', 'Chine']] }
+    };
+    const t = T[fr ? 'fr' : 'en'];
+    const HOSTS = {"eu": "openapi.tuyaeu.com", "weu": "openapi-weaz.tuyaeu.com", "us": "openapi.tuyaus.com", "ueaz": "openapi-ueaz.tuyaus.com", "in": "openapi.tuyain.com", "sg": "openapi-sg.iotbing.com", "cn": "openapi.tuyacn.com"};
+    const fill = (s, o) => s.replace(/\{(\w+)\}/g, (m, k) => (o[k] !== undefined ? o[k] : m));
+    const s = this.state, st = s.st, view = s.view;
+    const locked = st === 'downloading' || st === 'verifying' || st === 'restarting';
+    const dcName = (t.dcs.find((d) => d[0] === s.dc) || t.dcs[0])[1];
+    const upToDate = s.checkedAt && s.current === s.latest;
+    const field = (label, value, mono, i, aria) => ({ label: label, value: value, sep: i ? '1px solid #33353d' : '0',
+      font: mono && value !== t.empty ? 'ui-monospace, monospace' : 'inherit', fg: value === t.empty ? '#8b8d96' : '#ededed', aria: label + ': ' + value,
+      edit: aria });
+
+    return {
+      t: t, locked: locked,
+      heading: view === 'list' ? (fr ? 'Paramètres' : 'Settings') : view === 'about' ? t.about : view === 'tuya' ? t.tuya : t.tuya + ' · ' + t.dc,
+      isAbout: view === 'about', isTuya: view === 'tuya', isDc: view === 'dc',
+      isList: view === 'list', isSub: view !== 'list',
+      goBack: () => this.setState({ view: view === 'dc' ? 'tuya' : 'list' }),
+      backAria: view === 'dc' ? t.backTuya : t.backSettings,
+      listRows: [
+        { label: t.wifi, value: 'MyHomeWiFi', dot: '#22c55e', fg: '#a1a1aa', open: () => {} },
+        { label: t.tuya, value: s.accEmpty ? t.notSet : dcName, dot: s.accEmpty ? '#fb923c' : '#22c55e', fg: s.accEmpty ? '#fb923c' : '#a1a1aa', open: () => this.setState({ view: 'tuya' }) },
+        { label: t.about, value: s.current !== s.latest ? fill(t.availShort, { v: s.latest }) : s.current, dot: s.current !== s.latest ? '#ededed' : '', fg: s.current !== s.latest ? '#ededed' : '#a1a1aa', open: () => this.setState({ view: 'about' }) }
+      ].map((r, i) => Object.assign(r, { sep: i ? '1px solid #33353d' : '0', aria: r.label + ': ' + r.value })),
+      current: s.current,
+      stDone: st === 'done', doneTitle: fill(t.doneTitle, { v: s.current }), doneOk: () => this.setState({ st: 'idle' }),
+      stIdle: st === 'idle', stChecking: st === 'checking', stAvailable: st === 'available',
+      stDownloading: st === 'downloading' || st === 'verifying', verifying: st === 'verifying',
+      restarting: st === 'restarting', restartTitle: fill(t.restartTitle, { v: s.latest }),
+      idleTitle: s.justUpdated || upToDate ? fill(t.upToDate, { v: s.current }) : fill(t.notChecked, { v: s.current }),
+      lastChecked: s.justUpdated ? fill(t.justNow, { v: s.current }) : s.checkedAt ? fill(t.checkedAt, { t: s.checkedAt }) : t.never,
+      check: () => {
+        this.setState({ st: 'checking' });
+        this.later(1400, () => this.setState(this.state.current === this.state.latest
+          ? { st: 'idle', checkedAt: '16:52', justUpdated: false } : { st: 'available', checkedAt: '16:52' }));
+      },
+      availTitle: fill(t.avail, { v: s.latest }), availMeta: t.meta, notes: t.notes,
+      install: () => { this.setState({ st: 'downloading', pct: 0 }); this.later(250, () => this.tick()); },
+      dlTitle: st === 'verifying' ? t.verify : fill(t.dl, { v: s.latest }),
+      dlHint: st === 'verifying' ? t.verHint : t.dlHint,
+      pct: String(s.pct), pctText: s.pct + ' %', pctWidth: s.pct + '%',
+      cancel: () => this.setState({ st: 'available', pct: 0 }),
+      restartPanel: () => { this.setState({ st: 'restarting' }); this.later(2000, () => this.setState({ st: 'idle' })); },
+
+      accEmpty: s.accEmpty,
+      accDot: s.accEmpty ? '#fb923c' : '#22c55e', accFg: s.accEmpty ? '#fb923c' : '#ededed',
+      accTitle: s.accEmpty ? t.notSet : s.accTest === 'run' ? t.testing : t.connected,
+      accSub: s.accEmpty ? t.notSetSub : dcName + ' · ' + t.connSub,
+      testAcc: () => { this.setState({ accTest: 'run' }); this.later(1200, () => this.setState({ accTest: null })); },
+      fields: [
+        field(t.dc, dcName, false, 0, () => this.setState({ view: 'dc' })),
+        field(t.accessId, s.accEmpty ? t.empty : '••••••••••••••••7k2p', true, 1, () => {}),
+        field(t.secret, s.accEmpty ? t.empty : '••••••••••••••••3f9c', true, 2, () => {})
+      ],
+      editHint: t.editHint,
+      demoLabel: s.accEmpty ? t.demoFull : t.demoEmpty,
+      toggleEmpty: () => this.setState({ accEmpty: !s.accEmpty }),
+      dcRows: t.dcs.map((d, i) => ({ name: d[1], host: HOSTS[d[0]],
+        sep: i ? '1px solid #33353d' : '0', checked: s.dc === d[0] ? 'true' : 'false',
+        ring: s.dc === d[0] ? '#ededed' : '#4a4c55', dot: s.dc === d[0] ? '#ededed' : 'transparent',
+        pick: () => this.setState({ dc: d[0], view: 'tuya' }) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

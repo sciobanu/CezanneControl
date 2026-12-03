@@ -1,0 +1,30 @@
+{
+  "url": "https://api.github.com/repos/sciobanu/CezanneControl/releases/1",
+  "html_url": "https://github.com/sciobanu/CezanneControl/releases/tag/v1.2",
+  "id": 1,
+  "tag_name": "v1.2",
+  "name": "Cezanne Control 1.2",
+  "draft": false,
+  "prerelease": false,
+  "created_at": "2026-12-04T09:10:11Z",
+  "published_at": "2026-12-04T09:15:00Z",
+  "assets": [
+    {
+      "url": "https://api.github.com/repos/sciobanu/CezanneControl/releases/assets/11",
+      "name": "cezanne.bin.sha256",
+      "content_type": "text/plain",
+      "size": 77,
+      "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "browser_download_url": "https://github.com/sciobanu/CezanneControl/releases/download/v1.2/cezanne.bin.sha256"
+    },
+    {
+      "url": "https://api.github.com/repos/sciobanu/CezanneControl/releases/assets/10",
+      "name": "cezanne.bin",
+      "content_type": "application/octet-stream",
+      "size": 1734512,
+      "digest": "sha256:8f3a6b0c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e",
+      "browser_download_url": "https://github.com/sciobanu/CezanneControl/releases/download/v1.2/cezanne.bin"
+    }
+  ],
+  "body": "Cezanne Control 1.2\r\n\r\n- Settings › Tuya account: the Tuya keys are entered on the panel\r\n- Updates from Settings › About\r\n- Smaller fixes on the Weather page\r\n- A fourth line that is not shown\r\n"
+}

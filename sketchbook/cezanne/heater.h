@@ -111,15 +111,28 @@ inline int parseDevices(const char *json, DevPoll *list, int n, char *uid, size_
   return found;
 }
 
-// GET /v1.0/users/{uid}/devices -> the account's heaters (Tuya category "qn"); -1 when not a success.
+// Add heater: the heaters (category qn) of the Tuya cloud project, from
+// GET PROJECT_DEVICES_PATH (result.devices) or GET /v1.0/users/{uid}/devices (result = the list); -1 when not a success.
+const char *const PROJECT_DEVICES_PATH = "/v1.0/iot-01/associated-users/devices?size=20";
 inline int parseAccountHeaters(const char *json, Found *out, int max) {
   JsonDocument filter, doc;
   filter["success"] = true;
-  JsonObject f = filter["result"].add<JsonObject>();
+  JsonObject f = filter["result"]["devices"].add<JsonObject>();
   f["id"] = f["name"] = f["online"] = f["category"] = true;
-  if (deserializeJson(doc, json, DeserializationOption::Filter(filter)) || !(doc["success"] | false)) return -1;
+  JsonArrayConst list;
+  if (!deserializeJson(doc, json, DeserializationOption::Filter(filter)) && doc["result"]["devices"].is<JsonArrayConst>()) {
+    list = doc["result"]["devices"].as<JsonArrayConst>();
+  } else {
+    JsonDocument flat;
+    flat["success"] = true;
+    JsonObject g = flat["result"].add<JsonObject>();
+    g["id"] = g["name"] = g["online"] = g["category"] = true;
+    if (deserializeJson(doc, json, DeserializationOption::Filter(flat))) return -1;
+    list = doc["result"].as<JsonArrayConst>();
+  }
+  if (!(doc["success"] | false)) return -1;
   int n = 0;
-  for (JsonObjectConst d : doc["result"].as<JsonArrayConst>()) {
+  for (JsonObjectConst d : list) {
     if (n == max) break;
     if (strcmp(d["category"] | "", "qn")) continue;
     Found &x = out[n++];

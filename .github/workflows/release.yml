@@ -1,0 +1,50 @@
+# Builds the panel firmware for each version tag (v1.2, v1.3 …) and attaches it to a GitHub Release, where
+# Settings › About on the panel finds it. The build uses the public code only: no Wi-Fi or Tuya secret exists
+# here, they are settings on each panel. Release notes come from the annotated tag ("- " lines are shown on
+# the panel).
+name: Release firmware
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      FQBN: esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=16M,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB
+      ESP32_INDEX: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tag matches FW_VERSION, no secrets files
+        run: |
+          git fetch --force --tags
+          V=$(sed -n 's/^const char \*FW_VERSION = "\(.*\)";/\1/p' sketchbook/cezanne/ui.h)
+          [ "v$V" = "$GITHUB_REF_NAME" ] || { echo "FW_VERSION $V does not match tag $GITHUB_REF_NAME"; exit 1; }
+          for f in wifi_secrets.h tuya_secrets.h; do [ ! -e "sketchbook/cezanne/$f" ] || { echo "$f must not be in the repository"; exit 1; }; done
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Toolchain (same versions as the local build)
+        run: |
+          arduino-cli core update-index --additional-urls "$ESP32_INDEX"
+          arduino-cli core install esp32:esp32@4.0.0 --additional-urls "$ESP32_INDEX"
+          arduino-cli lib install "GFX Library for Arduino@1.7.0" "ArduinoJson@7.4.3" "SensorLib@0.3.1" "U8g2@2.36.19"
+      - name: Host tests
+        run: |
+          mkdir -p sketchbook/libraries
+          ln -s "$HOME/Arduino/libraries/ArduinoJson" sketchbook/libraries/ArduinoJson
+          TEST_OUT="$RUNNER_TEMP/tests" tools/run_tests.sh
+      - name: Build
+        run: |
+          arduino-cli compile -b "$FQBN" --output-dir "$RUNNER_TEMP/build" sketchbook/cezanne
+          cp "$RUNNER_TEMP/build/cezanne.ino.bin" cezanne.bin
+          sha256sum cezanne.bin > cezanne.bin.sha256
+          cat cezanne.bin.sha256
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git for-each-ref "refs/tags/$GITHUB_REF_NAME" --format='%(contents)' > notes.md
+          gh release create "$GITHUB_REF_NAME" cezanne.bin cezanne.bin.sha256 \
+            --title "Cezanne Control ${GITHUB_REF_NAME#v}" --notes-file notes.md

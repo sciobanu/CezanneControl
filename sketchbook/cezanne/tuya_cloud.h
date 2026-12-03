@@ -11,11 +11,11 @@
 #include <sys/time.h>
 #include "heater.h"
 #include "tuya_sign.h"
-#include "tuya_secrets.h"
+#include "account.h"
 
 namespace cloud {
-const char *HOST = "https://openapi.tuyaeu.com";
-const char *SEED = TUYA_DEVICE_ID;  // anchors the Tuya account while no heater is added (tuya_secrets.h)
+TuyaAccount pending = {DC_DEFAULT, "", ""}; volatile bool acctNew = false;  // from Settings, guarded by mtx
+TuyaAccount acct = {DC_DEFAULT, "", ""};  // the keys in use (task only)
 
 SemaphoreHandle_t mtx = nullptr;
 CmdQueue queue;                 // guarded by mtx
@@ -23,8 +23,7 @@ char ids[MAX_DEVS][DEV_ID]; int nids = 0;            // the added heaters, guard
 DevPoll snap[MAX_DEVS]; int nsnap = 0; bool snapNew = false;  // guarded by mtx
 Found list[MAX_DEVS * 2]; int nlist = 0; bool listNew = false;  // Add heater answer, guarded by mtx
 volatile bool listNow = false;       // Add heater: read the account's heaters
-volatile bool paused = false;        // Weather page on screen: no Tuya requests (queued commands still go out)
-char uid[40] = "";                   // the account, from the poll answer (task only)
+volatile bool paused = false;        // Weather page or a firmware download: no Tuya requests (queued commands still go out)
 volatile uint32_t touchAt = 0;
 volatile bool hold = false;  // finger on the dial / ±
 volatile CloudStatus status = CS_NONE;  // CS_STARTING once configured
@@ -38,7 +37,6 @@ std::string token;
 uint32_t tokenUntil = 0;  // millis()
 NetworkClientSecure tls;
 
-bool configured() { return strncmp(TUYA_ACCESS_ID, "PASTE_", 6) && strncmp(TUYA_ACCESS_SECRET, "PASTE_", 6); }
 
 std::string nowMs() {
   struct timeval tv;
@@ -52,12 +50,12 @@ std::string nowMs() {
 int request(const char *method, const std::string &path, const std::string &body, bool withToken, String &out) {
   HTTPClient http;
   http.setTimeout(8000);
-  if (!http.begin(tls, String(HOST) + path.c_str())) return -1;
+  if (!http.begin(tls, String(DCS[acct.dc].host) + path.c_str())) return -1;
   std::string t = nowMs(), tok = withToken ? token : "";
-  http.addHeader("client_id", TUYA_ACCESS_ID);
+  http.addHeader("client_id", acct.id);
   http.addHeader("t", t.c_str());
   http.addHeader("sign_method", "HMAC-SHA256");
-  http.addHeader("sign", tuyaSign(TUYA_ACCESS_ID, TUYA_ACCESS_SECRET, tok, t, method, path, body).c_str());
+  http.addHeader("sign", tuyaSign(acct.id, acct.secret, tok, t, method, path, body).c_str());
   if (withToken) http.addHeader("access_token", tok.c_str());
   http.addHeader("Content-Type", "application/json");
   int code = !strcmp(method, "POST") ? http.POST((uint8_t *)body.data(), body.size()) : http.GET();
@@ -107,7 +105,7 @@ void publish(const DevPoll *p, int n) {
 
 void dropTokenIfInvalid(int code) { if (code == 1010 || code == 1011) token.clear(); }
 
-// Every added heater in one call (only the seed heater, for the account uid, while none is added).
+// Every added heater in one call (nothing to read while none is added: the token alone shows the keys work).
 // out[] keeps ids; a heater missing from the answer stays valid = false.
 bool poll(uint32_t cmdDone, DevPoll *out, int &n) {
   const char *p[MAX_DEVS];
@@ -116,9 +114,10 @@ bool poll(uint32_t cmdDone, DevPoll *out, int &n) {
   for (int k = 0; k < n; k++) { memset(&out[k], 0, sizeof out[k]); copyStr(out[k].id, ids[k], DEV_ID); }
   xSemaphoreGive(mtx);
   for (int k = 0; k < n; k++) p[k] = out[k].id;
-  if (!n) p[0] = SEED;
+  if (!n) return true;
   String body;
-  int http = request("GET", devicesPath(p, n ? n : 1), "", true, body);
+  char uid[40];
+  int http = request("GET", devicesPath(p, n), "", true, body);
   int found = http == 200 ? parseDevices(body.c_str(), out, n, uid, sizeof uid) : -1;
   int code = found >= 0 ? 0 : tuyaCode(body);
   logCall("GET /v1.0/devices?device_ids", http, code);
@@ -128,22 +127,22 @@ bool poll(uint32_t cmdDone, DevPoll *out, int &n) {
   return true;
 }
 
-// Add heater: the account's heaters (category qn); nlist -1 when they could not be read.
-void readAccount() {
-  int n = -1;
-  Found f[MAX_DEVS * 2];
-  if (uid[0]) {
-    String body;
-    int http = request("GET", std::string("/v1.0/users/") + uid + "/devices", "", true, body);
-    n = http == 200 ? parseAccountHeaters(body.c_str(), f, MAX_DEVS * 2) : -1;
-    int code = n >= 0 ? 0 : tuyaCode(body);
-    logCall("GET /v1.0/users/{uid}/devices", http, code);
-    dropTokenIfInvalid(code);
-  }
+// Add heater: the heaters of the cloud project (category qn); nlist -1 when they could not be read.
+void answerList(const Found *f, int n) {
   xSemaphoreTake(mtx, portMAX_DELAY);
   if (n > 0) memcpy(list, f, sizeof(Found) * n);
   nlist = n; listNew = true;
   xSemaphoreGive(mtx);
+}
+void readAccount() {
+  static Found f[MAX_DEVS * 2];
+  String body;
+  int http = request("GET", PROJECT_DEVICES_PATH, "", true, body);
+  int n = http == 200 ? parseAccountHeaters(body.c_str(), f, MAX_DEVS * 2) : -1;
+  int code = n >= 0 ? 0 : tuyaCode(body);
+  logCall("GET /v1.0/iot-01/associated-users/devices", http, code);
+  dropTokenIfInvalid(code);
+  answerList(f, n);
 }
 
 bool send(const Cmd &c) {
@@ -176,13 +175,28 @@ void taskFn(void *) {
   int nlast = 0;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(50));
+    if (acctNew) {  // Settings › Tuya account changed: new keys, new token, fresh state
+      xSemaphoreTake(mtx, portMAX_DELAY);
+      acct = pending; acctNew = false;
+      xSemaphoreGive(mtx);
+      token.clear(); fails = 0; pollAt = millis();
+      status = accountReady(acct) ? CS_STARTING : CS_NONE;
+      Serial.printf("[tuya] account %s\n", accountReady(acct) ? DCS[acct.dc].id : "not set");
+    }
+    if (!accountReady(acct)) {  // nothing to talk to: Add heater fails at once, commands are dropped
+      if (listNow) { listNow = false; answerList(nullptr, -1); }
+      xSemaphoreTake(mtx, portMAX_DELAY);
+      queue.clear();
+      xSemaphoreGive(mtx);
+      continue;
+    }
     if (WiFi.status() != WL_CONNECTED) { wifiWasUp = false; continue; }  // the No Wi-Fi screen covers this
     if (paused) {
       xSemaphoreTake(mtx, portMAX_DELAY);
       bool idle = queue.n == 0;
       xSemaphoreGive(mtx);
       if (idle) {
-        if (!wasPaused) { wasPaused = true; Serial.println("[tuya] paused (weather page)"); }
+        if (!wasPaused) { wasPaused = true; Serial.println("[tuya] paused"); }
         continue;
       }
     } else if (wasPaused) {  // back on the panel: fresh state at once
@@ -199,6 +213,7 @@ void taskFn(void *) {
       if (!fetchToken()) {
         notePoll(false);
         status = CS_ERROR;
+        if (listNow) { listNow = false; answerList(nullptr, -1); }
         if (++fails >= OFFLINE_AFTER_FAILS) markOffline(last, nlast, done);
         vTaskDelay(pdMS_TO_TICKS(failBackoff(fails)));
         continue;
@@ -219,10 +234,7 @@ void taskFn(void *) {
       pollAt = millis() + POLL_AFTER_CMD_MS;
       continue;
     }
-    if (listNow) {  // needs the account uid from a poll answer; a failing cloud answers "failed" at once
-      if (uid[0] || fails) { listNow = false; readAccount(); continue; }
-      pollAt = millis();
-    }
+    if (listNow) { listNow = false; readAccount(); continue; }
     if ((int32_t)(millis() - pollAt) < 0) continue;
     int n = 0;
     bool ok = poll(done, got, n);
@@ -240,15 +252,21 @@ void taskFn(void *) {
 }
 }  // namespace cloud
 
-// Starts the cloud task (core 0). Does nothing while tuya_secrets.h still holds the placeholders.
-void cloudBegin(bool readOnly) {
-  if (!cloud::configured()) { Serial.println("[tuya] not set up (tuya_secrets.h)"); return; }
+// Starts the cloud task (core 0) with the keys from Settings › Tuya account (it idles while there are none).
+void cloudSetAccount(const TuyaAccount &a);
+void cloudBegin(bool readOnly, const TuyaAccount &a) {
   cloud::readOnly = readOnly;
-  cloud::status = CS_STARTING;
+  cloud::status = accountReady(a) ? CS_STARTING : CS_NONE;
   cloud::mtx = xSemaphoreCreateMutex();
   cloud::tls.useBuiltinCACertBundle();
+  cloudSetAccount(a);
   xTaskCreatePinnedToCore(cloud::taskFn, "tuya", 12288, nullptr, 1, nullptr, 0);
   Serial.printf("[tuya] started%s\n", readOnly ? " (read-only)" : "");
+}
+void cloudSetAccount(const TuyaAccount &a) {
+  xSemaphoreTake(cloud::mtx, portMAX_DELAY);
+  cloud::pending = a; cloud::acctNew = true;
+  xSemaphoreGive(cloud::mtx);
 }
 void cloudSubmit(const Cmd &c) {
   if (!cloud::mtx) return;
@@ -291,7 +309,7 @@ bool cloudTakeList(Found *out, int &n) {
   return fresh;
 }
 void cloudTouch(uint32_t lastTouch, bool holdTemp) { cloud::touchAt = lastTouch; cloud::hold = holdTemp; }
-void cloudPause(bool on) { cloud::paused = on; }  // true while the Weather page is on screen
+void cloudPause(bool on) { cloud::paused = on; }  // true while the Weather page is on screen or firmware downloads
 CloudStatus cloudState() { return cloud::status; }
 uint32_t cloudCalls() { return cloud::calls; }
 void cloudPollNow() { cloud::pollNow = true; }

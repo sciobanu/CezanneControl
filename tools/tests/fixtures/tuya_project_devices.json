@@ -1,0 +1,14 @@
+{
+ "success": true,
+ "t": 1796313000000,
+ "result": {
+  "devices": [
+   {"category": "qn", "id": "devfake00aaaaaaaaaaaaa", "name": "Radiateur Salon1", "online": true, "product_name": "HT-PZCW", "uid": "eu0000000000fakeuid", "status": [{"code": "switch", "value": true}]},
+   {"category": "qn", "id": "devfake00bbbbbbbbbbbbb", "name": "Radiateur Salon2", "online": false, "product_name": "HEATER-24EEW", "uid": "eu0000000000fakeuid", "status": []},
+   {"category": "wsdcg", "id": "devfake00ccccccccccccc", "name": "Sensor", "online": true, "product_name": "TH", "uid": "eu0000000000fakeuid", "status": []}
+  ],
+  "has_more": false,
+  "last_row_key": "",
+  "total": 3
+ }
+}

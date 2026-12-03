@@ -28,6 +28,8 @@ static void reset(bool on, HMode mode, float target, bool online = true) {
   ui::onCommand = record;
   ui::cmdIssued = 0;
   ui::away = false; ui::awayChanged = false;
+  accountSet(ui::acct, "eu", "fakeaccessid0000000a", "fakesecret0000000000000000003f9c"); ui::accountChanged = false;
+  ui::upd = ui::UpdUi{}; ui::updCheckRequested = ui::updInstallRequested = ui::updCancelRequested = false;
   setHeater(0, on, mode, target, online);
   ui::sel = 0;
 }
@@ -370,20 +372,119 @@ TEST(ui_apply_devices_by_id_and_name) {
   CHECK(ui::heaters[1].s.mode == HMode::Eco); CHECK(ui::heaters[0].s.mode == HMode::Comfort);
   CHECK_EQ_STR(ui::cfg.devs[1].name, "Radiateur Séjour"); CHECK(ui::settingsChanged);
 }
-TEST(ui_settings_groups_order_and_fit) {  // canvas "Settings": Home, Panel, Connection and system; 46 px rows, no scrolling
+TEST(ui_settings_groups_order_and_scroll) {  // canvas "Settings": Home, Panel, Connection and system; 43 px rows; the list scrolls
   reset(true, HMode::Comfort, 21);
-  ui::screen = ui::SETTINGS;
+  ui::screen = ui::SETTINGS; ui::pane = 0;
   drawNow();
-  const ui::Screen order[8] = {ui::S_ROOMS, ui::S_HEATER, ui::S_PRESETS, ui::S_LANG, ui::S_TZ, ui::S_WEATHER, ui::S_WIFI, ui::S_ABOUT};
+  const ui::Screen order[9] = {ui::S_ROOMS, ui::S_HEATER, ui::S_PRESETS, ui::S_LANG, ui::S_TZ, ui::S_WEATHER, ui::S_WIFI, ui::S_TUYA, ui::S_ABOUT};
+  ui::pane = 1000; drawNow(); drawNow();  // scrolled to the end (clamped on the first draw): About is fully visible
+  const ui::Rect *about = ui::hitRect(ui::A_OPEN, ui::S_ABOUT);
+  CHECK(about && about->h == 43 && about->y + about->h <= 480);
+  ui::pane = 0; drawNow();
   float prev = 0;
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i < 7; i++) {
     const ui::Rect *r = ui::hitRect(ui::A_OPEN, order[i]);
     CHECK(r != nullptr);
     if (!r) continue;
-    CHECK(r->y > prev); CHECK(r->h == 43); CHECK(r->y + r->h <= 480);
+    CHECK(r->y > prev); CHECK(r->h == 43);
     prev = r->y;
   }
+  const ui::Rect *w = ui::hitRect(ui::A_OPEN, ui::S_WIFI), *t = ui::hitRect(ui::A_OPEN, ui::S_TUYA);
+  CHECK(w && t && t->y > w->y);  // Tuya account between Wi-Fi and About
   CHECK(!ui::hitRect(ui::A_LANG, 0));  // language is a row now, not an inline switch
+}
+TEST(ui_tuya_account_screen) {
+  reset(true, HMode::Comfort, 21);
+  ui::fr = false;
+  char b[64]; uint32_t dot;
+  CHECK(!ui::settingsValue(ui::S_TUYA, b, sizeof b, dot)); CHECK_EQ_STR(b, "Central Europe");
+  ui::screen = ui::SETTINGS; ui::pane = 0;
+  CHECK(tapHit(ui::A_OPEN, ui::S_TUYA)); CHECK(ui::screen == ui::S_TUYA);
+  // the secret: password keyboard, OK only for a valid key
+  CHECK(tapHit(ui::A_TUYA_EDIT, 1)); CHECK(ui::kbOpen); CHECK(ui::kb.password);
+  ui::kb.type("a"); ui::kb.type("b"); drawNow(); CHECK(!ui::hitRect(ui::A_KB_OK));
+  for (const char *c = "cdef1234567890"; *c; c++) { char k[2] = {*c, 0}; ui::kb.type(k); }
+  CHECK(tapHit(ui::A_KB_OK)); CHECK(!ui::kbOpen);
+  CHECK_EQ_STR(ui::acct.secret, "abcdef1234567890"); CHECK(ui::accountChanged);
+  ui::accountChanged = false;
+  // the Access ID: plain keyboard
+  CHECK(tapHit(ui::A_TUYA_EDIT, 0)); CHECK(ui::kbOpen); CHECK(!ui::kb.password);
+  CHECK(tapHit(ui::A_KB_CANCEL)); CHECK_EQ_STR(ui::acct.id, "fakeaccessid0000000a"); CHECK(!ui::accountChanged);
+  // data centre
+  CHECK(tapHit(ui::A_TUYA_DC_OPEN)); CHECK(ui::screen == ui::S_TUYA_DC);
+  CHECK(tapHit(ui::A_DC, dcIndex("us"))); CHECK(ui::acct.dc == dcIndex("us")); CHECK(ui::accountChanged);
+  CHECK(ui::screen == ui::S_TUYA);
+  CHECK(tapHit(ui::A_TUYA_DC_OPEN)); CHECK(tapHit(ui::A_BACK)); CHECK(ui::screen == ui::S_TUYA);
+  CHECK(tapHit(ui::A_BACK)); CHECK(ui::screen == ui::SETTINGS);
+  // not set: orange "Not set"
+  ui::acct = TuyaAccount{}; ui::acct.dc = DC_DEFAULT;
+  CHECK(ui::settingsValue(ui::S_TUYA, b, sizeof b, dot)); CHECK_EQ_STR(b, "Not set");
+  CHECK(sent.empty());
+}
+TEST(ui_main_without_account) {  // a panel without Tuya keys: a card instead of the rooms
+  reset(true, HMode::Comfort, 21);
+  ui::acct = TuyaAccount{}; ui::acct.dc = DC_DEFAULT;
+  ui::screen = ui::MAIN; ui::env.offline = false;
+  drawNow();
+  CHECK(ui::rSetup.w > 0);
+  tap(ui::rSetup.x + ui::rSetup.w / 2, ui::rSetup.y + ui::rSetup.h / 2);
+  CHECK(ui::screen == ui::S_TUYA);
+  CHECK(sent.empty());
+}
+static Release rel12() {
+  Release r = {};
+  strcpy(r.version, "99.0"); strcpy(r.url, "https://x/cezanne.bin"); r.size = 1734512; strcpy(r.date, "2026-12-04");
+  strcpy(r.notes[0], "Updates from Settings › About"); r.nnotes = 1;
+  return r;
+}
+TEST(ui_about_update_flow) {
+  reset(true, HMode::Comfort, 21);
+  ui::fr = false;
+  char b[64]; uint32_t dot;
+  ui::settingsValue(ui::S_ABOUT, b, sizeof b, dot); CHECK_EQ_STR(b, ui::FW_VERSION);
+  ui::screen = ui::S_ABOUT; ui::pane = 0;
+  CHECK(tapHit(ui::A_UPD_CHECK)); CHECK(ui::updCheckRequested); CHECK(ui::upd.st == ui::U_CHECKING);
+  Release r = rel12();
+  ui::updateChecked(&r, 1796310000);
+  CHECK(ui::upd.st == ui::U_AVAILABLE);
+  CHECK(!ui::settingsValue(ui::S_ABOUT, b, sizeof b, dot)); CHECK_EQ_STR(b, "99.0 available"); CHECK(dot != 0);
+  CHECK(tapHit(ui::A_UPD_INSTALL)); CHECK(ui::updInstallRequested); CHECK(ui::upd.st == ui::U_DOWNLOADING);
+  CHECK(!hasHit(ui::A_BACK));  // no leaving About while installing
+  ui::updateProgress(42, false); CHECK(ui::upd.pct == 42);
+  CHECK(tapHit(ui::A_UPD_CANCEL)); CHECK(ui::updCancelRequested); CHECK(ui::upd.st == ui::U_AVAILABLE);
+  ui::updCancelRequested = false;
+  CHECK(tapHit(ui::A_UPD_INSTALL));
+  ui::updateFailed(ui::UF_CONNECTION, 63); CHECK(ui::upd.st == ui::U_FAILED);
+  CHECK(hasHit(ui::A_BACK));
+  ui::updInstallRequested = false;
+  CHECK(tapHit(ui::A_UPD_RETRY)); CHECK(ui::updInstallRequested); CHECK(ui::upd.st == ui::U_DOWNLOADING);
+  ui::updateFailed(ui::UF_CHECKSUM, 100);
+  CHECK(tapHit(ui::A_UPD_CLOSE)); CHECK(ui::upd.st == ui::U_AVAILABLE);
+  ui::updateProgress(100, true); ui::upd.st = ui::U_DOWNLOADING;
+  ui::updateRestarting(); CHECK(ui::upd.st == ui::U_RESTARTING);
+  drawNow(); CHECK(ui::nhits == 0);  // the restart page takes no touch
+  // up to date
+  ui::upd = ui::UpdUi{};
+  Release same = rel12(); strcpy(same.version, ui::FW_VERSION);
+  ui::upd.st = ui::U_CHECKING; ui::updateChecked(&same, 1796310000);
+  CHECK(ui::upd.st == ui::U_IDLE); CHECK(ui::upd.checked); CHECK(!ui::upd.newer);
+  ui::upd.st = ui::U_CHECKING; ui::updateChecked(nullptr, 1796310000);
+  CHECK(ui::upd.st == ui::U_IDLE); CHECK(ui::upd.checkFailed);
+  CHECK(sent.empty());
+}
+TEST(ui_update_boot_outcomes) {
+  reset(true, HMode::Comfort, 21);
+  Release r = rel12();
+  ui::screen = ui::MAIN;
+  ui::updateBoot(OB_UPDATED, r, 1796310000);
+  CHECK(ui::screen == ui::S_ABOUT); CHECK(ui::upd.st == ui::U_CONFIRMING);
+  ui::updateConfirmed(); CHECK(ui::upd.st == ui::U_DONE);
+  CHECK(tapHit(ui::A_UPD_OK)); CHECK(ui::screen == ui::MAIN); CHECK(ui::upd.st == ui::U_IDLE);
+  ui::updateBoot(OB_WENT_BACK, r, 1796310000);
+  CHECK(ui::screen == ui::S_ABOUT); CHECK(ui::upd.st == ui::U_WENT_BACK);
+  CHECK(tapHit(ui::A_UPD_OK)); CHECK(ui::upd.st == ui::U_IDLE); CHECK(ui::screen == ui::S_ABOUT);
+  ui::screen = ui::MAIN;
+  ui::updateBoot(OB_NONE, r, 0); CHECK(ui::screen == ui::MAIN);
 }
 TEST(ui_time_zone_screen) {
   reset(true, HMode::Comfort, 21);
@@ -843,7 +944,7 @@ int main() {
   RUN(ui_selection_kept_by_id);
   RUN(ui_room_preset_each_heater_in_turn); RUN(ui_room_dial_and_power_each_heater); RUN(ui_room_skips_offline_heater);
   RUN(ui_room_shows_first_online_heater); RUN(ui_away_each_heater_restored); RUN(ui_away_memory_roundtrip); RUN(ui_apply_devices_by_id_and_name);
-  RUN(ui_settings_groups_order_and_fit); RUN(ui_time_zone_screen); RUN(ui_settings_language_subscreen); RUN(ui_settings_devices_row); RUN(ui_settings_wifi_and_lang_values);
+  RUN(ui_settings_groups_order_and_scroll); RUN(ui_tuya_account_screen); RUN(ui_main_without_account); RUN(ui_about_update_flow); RUN(ui_update_boot_outcomes); RUN(ui_time_zone_screen); RUN(ui_settings_language_subscreen); RUN(ui_settings_devices_row); RUN(ui_settings_wifi_and_lang_values);
   RUN(ui_settings_navigation); RUN(ui_rename_room_via_keyboard); RUN(ui_rooms_add_remove); RUN(ui_presets_screen_bump); RUN(ui_preset_uses_room_own_value); RUN(ui_all_comfort_each_room_value);
   RUN(ui_away_ignores_room_own); RUN(ui_room_presets_screen);
   RUN(ui_fit_text_ellipsis); RUN(ui_test_button_disabled_without_keys); RUN(ui_device_page_sets_room_and_removes); RUN(ui_add_heater_flow); RUN(ui_nowifi_opens_wifi_screen); RUN(ui_wifi_screen_flow); RUN(ui_select_room_marks_settings); RUN(ui_utf8_invalid_stops_at_nul); RUN(ui_wifi_offline_saved_network_pickable); RUN(ui_wifi_scan_failed_notice); RUN(ui_test_result_cleared_on_leave);

@@ -35,6 +35,7 @@ int main(int argc, char **argv) {
   ui::env.utc = 1796419980;  // 2026-12-04 19:53 UTC, matches the fixed local time below
   ui::env.offline = false; ui::env.timeValid = true; ui::env.ssid = "MyHomeWiFi"; ui::env.now = 1000;
   settingsDefaults(ui::cfg, "MyHomeWiFi", "");
+  accountSet(ui::acct, "eu", "fakeaccessid00007k2p", "fakesecret0000000000000000003f9c");
   addDevice(ui::cfg, "devfake00xxxxxxxxxxxxx", "Radiateur Salon1"); setDevRoom(ui::cfg, "devfake00xxxxxxxxxxxxx", 1);
   ui::syncRooms();
   ui::env.t.tm_wday = 3; ui::env.t.tm_mday = 2; ui::env.t.tm_mon = 11; ui::env.t.tm_hour = 20; ui::env.t.tm_min = 53;
@@ -144,6 +145,38 @@ int main(int argc, char **argv) {
     ui::fr = 0; ui::unitF = false; ui::wx.aqi = -1; shot("weather_noaqi_en"); ui::wx.aqi = 53;
     ui::screen = ui::MAIN; applyHeater(states[0].s); shot("main_chip_en");
     ui::fr = 1; ui::screen = ui::SETTINGS; shot("settings_wx_fr"); ui::fr = 0;
+  }
+  // Tuya account, firmware updates (every state of the About card), the restart page, Main without an account
+  {
+    auto shot = [&](const char *name, bool fr) { ui::fr = fr; ui::pane = 0; ui::draw(buf); snprintf(p, sizeof p, "%s/%s_%s.ppm", dir, name, fr ? "fr" : "en"); save(p); };
+    ui::env.offline = false; ui::cloudStatus = CS_OK; ui::screen = ui::S_TUYA;
+    for (int l = 0; l < 2; l++) shot("tuya", l);
+    ui::screen = ui::S_TUYA_DC; shot("tuya_dc", 0);
+    TuyaAccount keep = ui::acct;
+    ui::acct = TuyaAccount{}; ui::acct.dc = DC_DEFAULT;
+    ui::screen = ui::S_TUYA; shot("tuya_empty", 1);
+    ui::screen = ui::MAIN; for (int l = 0; l < 2; l++) shot("main_noaccount", l);
+    ui::acct = keep;
+    Release r = {};
+    parseRelease(fixture("github_release.json").c_str(), r);
+    ui::screen = ui::S_ABOUT;
+    ui::upd = ui::UpdUi{}; shot("upd_idle", 0);
+    ui::upd.st = ui::U_CHECKING; shot("upd_checking", 0);
+    ui::upd.st = ui::U_IDLE; ui::updateChecked(&r, 1796419000);
+    for (int l = 0; l < 2; l++) shot("upd_available", l);
+    ui::upd.st = ui::U_DOWNLOADING; ui::upd.pct = 42; for (int l = 0; l < 2; l++) shot("upd_downloading", l);
+    ui::upd.st = ui::U_VERIFYING; ui::upd.pct = 100; shot("upd_verifying", 0);
+    ui::updateFailed(ui::UF_CONNECTION, 63); for (int l = 0; l < 2; l++) shot("upd_failed", l);
+    ui::upd.st = ui::U_RESTARTING; for (int l = 0; l < 2; l++) shot("upd_restart", l);
+    ui::updateBoot(OB_WENT_BACK, r, 1796419000); shot("upd_wentback", 0);
+    ui::updateBoot(OB_UPDATED, r, 1796419000); shot("upd_confirming", 0);
+    ui::updateConfirmed(); for (int l = 0; l < 2; l++) shot("upd_done", l);
+    Release same = r; strcpy(same.version, ui::FW_VERSION);
+    ui::upd = ui::UpdUi{}; ui::updateChecked(&same, 1796419000); shot("upd_latest", 1);
+    ui::upd = ui::UpdUi{}; ui::updateChecked(&r, 1796419000);
+    ui::screen = ui::SETTINGS; shot("settings_updavail", 0);
+    ui::pane = 1000; ui::draw(buf); ui::draw(buf); snprintf(p, sizeof p, "%s/settings_scrolled_en.ppm", dir); save(p);
+    ui::upd = ui::UpdUi{};
   }
   return 0;
 }

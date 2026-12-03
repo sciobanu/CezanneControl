@@ -17,6 +17,8 @@
 #include "wifi_flow.h"
 #include "weather.h"
 #include "tz.h"
+#include "account.h"
+#include "ota.h"
 
 namespace ui {
 
@@ -48,7 +50,7 @@ struct Heater { char id[DEV_ID]; HeaterState s; bool targetKnown; bool awaySaved
 Heater heaters[MAX_DEVS];
 int nheaters = 0;
 
-enum Screen { MAIN, SETTINGS, S_ROOMS, S_HEATER, S_PRESETS, S_WIFI, S_ABOUT, S_WEATHER, WEATHER, S_LANG, S_DEVICE, S_ADD, S_ROOMPRE, S_TZ };
+enum Screen { MAIN, SETTINGS, S_ROOMS, S_HEATER, S_PRESETS, S_WIFI, S_ABOUT, S_WEATHER, WEATHER, S_LANG, S_DEVICE, S_ADD, S_ROOMPRE, S_TZ, S_TUYA, S_TUYA_DC };
 Screen screen = MAIN;
 bool fr = false;          // language
 int sel = 0;              // selected room
@@ -121,6 +123,57 @@ const Lang FR = {"Consigne", "Confort", "Éco", "Hors-gel", "Tout ARRÊT", "Tout
   "CONFORT", "ÉCO", "HORS-GEL", "PROGRAMME", "HORS LIGNE", "Tuya · OK", "Tuya · erreur", "Tuya · non configuré", "Tuya · connexion…",
   "PAS DE CHAUFFAGE", "MISE À JOUR…"};
 inline const Lang &L() { return fr ? FR : EN; }
+
+// Tuya account and firmware update texts.
+struct ULang {
+  const char *tuya, *notSet, *notSetSub, *dc, *accessId, *secret, *tapToEnter, *tuyaHint1, *tuyaHint2, *setupTitle, *setupBody, *setup;
+  const char *updates, *check, *checking, *latest, *installed, *never, *lastChecked, *checkFailed, *available, *availShort, *install;
+  const char *kept, *downloading, *verifying, *noPower, *dlHint, *verHint, *installing, *restartSub;
+  const char *failTitle, *failConn, *failSum, *failWrite, *nothingChanged, *close, *backTitle, *backBody;
+  const char *confirming, *confirmSub, *doneTitle, *doneSub, *doneKept, *today, *ok;
+};
+const ULang UEN = {"Tuya account", "Not set", "Enter the keys of your Tuya cloud project", "Data centre", "Access ID",
+  "Access Secret", "Tap to enter",
+  "Tap a value to change it. The secret is never shown again, only its last 4 characters.",
+  "Kept only on this panel, like all other settings. Never part of the firmware or the GitHub repository; updates keep it.",
+  "Tuya account not set",
+  "This panel has no Tuya keys yet, so it cannot reach the heaters. Enter the Access ID, Access Secret and data centre of your Tuya cloud project.",
+  "Set up account",
+  "FIRMWARE UPDATES", "Check for updates", "Asking GitHub for the latest version…", "Cezanne Control %s is the latest version",
+  "Version %s installed", "Not checked yet", "Last checked: %s", "Couldn't reach GitHub", "Version %s is available", "%s available", "Install",
+  "Rooms, heaters, presets, Wi-Fi and the Tuya account are kept.", "Downloading %s", "Checking the file…",
+  "Do not power off or unplug the panel", "The heaters keep their settings. Panel polling pauses until the restart.",
+  "The file matched its checksum. Restarting…", "Installing Cezanne Control %s…",
+  "If the new version does not start and reconnect, the panel goes back to the previous one by itself.",
+  "Version %s could not be installed", "The connection dropped at %d %%.", "The file did not match its checksum.",
+  "The panel could not write the update.", "Nothing was changed: the panel still runs %s.", "Close",
+  "Version %s did not start correctly",
+  "It restarted before it could reconnect to Wi-Fi, so the panel went back to %s by itself. Your settings were not touched.",
+  "Starting Cezanne Control %s", "Checking the connection…", "Updated to Cezanne Control %s", "Installed %s · started and reconnected",
+  "Your settings were kept. This message is shown once.", "today %02d:%02d", "OK"};
+const ULang UFR = {"Compte Tuya", "Non configuré", "Saisissez les clés de votre projet cloud Tuya", "Centre de données", "Access ID",
+  "Access Secret", "Toucher pour saisir",
+  "Touchez une valeur pour la changer. Le secret n’est plus jamais affiché, seulement ses 4 derniers caractères.",
+  "Conservé uniquement sur ce panneau, comme tous les autres réglages. Jamais dans le logiciel ni dans le dépôt GitHub ; les mises à jour le gardent.",
+  "Compte Tuya non configuré",
+  "Ce panneau n’a pas encore de clés Tuya et ne peut donc pas joindre les chauffages. Saisissez l’Access ID, l’Access Secret et le centre de données de votre projet cloud Tuya.",
+  "Configurer le compte",
+  "MISES À JOUR DU LOGICIEL", "Rechercher", "Recherche de la dernière version sur GitHub…", "Cezanne Control %s est la dernière version",
+  "Version %s installée", "Pas encore vérifié", "Dernière vérification : %s", "GitHub injoignable", "La version %s est disponible",
+  "%s disponible", "Installer",
+  "Pièces, chauffages, préréglages, Wi-Fi et compte Tuya sont conservés.", "Téléchargement de %s", "Vérification du fichier…",
+  "N’éteignez pas et ne débranchez pas le panneau",
+  "Les chauffages gardent leurs réglages. Le panneau ne les interroge plus jusqu’au redémarrage.",
+  "Le fichier correspond à sa somme de contrôle. Redémarrage…", "Installation de Cezanne Control %s…",
+  "Si la nouvelle version ne démarre pas et ne se reconnecte pas, le panneau revient seul à la précédente.",
+  "La version %s n’a pas pu être installée", "La connexion a été coupée à %d %%.", "Le fichier ne correspondait pas à sa somme de contrôle.",
+  "Le panneau n’a pas pu écrire la mise à jour.", "Rien n’a changé : le panneau utilise toujours %s.", "Fermer",
+  "La version %s n’a pas démarré correctement",
+  "Elle a redémarré avant de se reconnecter au Wi-Fi ; le panneau est revenu seul à %s. Vos réglages n’ont pas été touchés.",
+  "Démarrage de Cezanne Control %s", "Vérification de la connexion…", "Mis à jour : Cezanne Control %s",
+  "Installé %s · démarré et reconnecté", "Vos réglages ont été conservés. Ce message n’apparaît qu’une fois.",
+  "aujourd’hui à %02d:%02d", "OK"};
+inline const ULang &U() { return fr ? UFR : UEN; }
 inline const char *roomName(const Room &r) {
   int k = roomIndex(cfg, r.id);
   return k < 0 ? "" : roomLabel(cfg.rooms[k].name, fr);
@@ -525,17 +578,22 @@ void syncRooms() {
   dirty = true;
 }
 
+const char *const MO_EN[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sept", "Oct", "Nov", "Dec"};
+const char *const MO_FR[12] = {"Janv", "Févr", "Mars", "Avr", "Mai", "Juin", "Juil", "Août", "Sept", "Oct", "Nov", "Déc"};
 void dateTime(char *b) {
   static const char *wdEn[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
   static const char *wdFr[] = {"Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"};
-  static const char *moEn[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sept", "Oct", "Nov", "Dec"};
-  static const char *moFr[] = {"Janv", "Févr", "Mars", "Avr", "Mai", "Juin", "Juil", "Août", "Sept", "Oct", "Nov", "Déc"};
   if (!env.timeValid) { b[0] = 0; return; }
   const struct tm &t = env.t;
-  sprintf(b, "%s, %d %s %02d:%02d", (fr ? wdFr : wdEn)[t.tm_wday], t.tm_mday, (fr ? moFr : moEn)[t.tm_mon], t.tm_hour, t.tm_min);
+  sprintf(b, "%s, %d %s %02d:%02d", (fr ? wdFr : wdEn)[t.tm_wday], t.tm_mday, (fr ? MO_FR : MO_EN)[t.tm_mon], t.tm_hour, t.tm_min);
 }
 
 struct Rect { float x, y, w, h; bool in(int px, int py, float m = 0) const { return px >= x - m && px < x + w + m && py >= y - m && py < y + h + m; } };
+
+// Settings › Tuya account (NVS tuDc / tuId / tuSec; the platform saves on accountChanged).
+TuyaAccount acct = {DC_DEFAULT, "", ""};
+bool accountChanged = false;
+Rect rSetup = {0, 0, 0, 0};  // Main without an account: "Set up account"
 
 // ---------------- layout constants (from the canvas CSS) ----------------
 // header: 0..50 content, border line at y 50, items centred on y 25, side margins 12
@@ -578,9 +636,25 @@ void header(bool wifiOk) {
 }
 
 // ---------------- main screen ----------------
+float para(const Font &f, float size, float x, float top, float w, const char *s, uint32_t c, bool draw, bool center);
+void filledPill(float x, float y, float w, float h, const Font &f, float size, const char *s);
+// No Tuya keys yet: a card instead of the rooms, with a button to Settings › Tuya account.
+void drawSetupCard() {
+  float y = BODY_TOP + 4, x = 26;
+  float bottom = para(F_R13, 13, x, y + 40, 428, U().setupBody, C_TEXT, false, false) + 12 + 44 + 14;
+  rrect(12, y, 456, bottom - y, 10, true, C_CARD);
+  circle(x + 4, y + 23, 4, true, C_ORANGE);
+  text(F_M15, x + 16, midBase(y + 23, 15), U().setupTitle, C_ORANGE);
+  float by = para(F_R13, 13, x, y + 40, 428, U().setupBody, C_TEXT, true, false) + 12;
+  float bw = 40 + textW(F_M14, U().setup);
+  filledPill(454 - bw, by, bw, 44, F_M14, 14, U().setup);
+  rSetup = {454 - bw, by, bw, 44};
+}
 void drawMain() {
   if (listScroll > listMax()) listScroll = listMax();  // the room list may have shrunk
   header(true);
+  rSetup = {0, 0, 0, 0};
+  if (!accountReady(acct)) { drawSetupCard(); return; }
   char b[64], b2[16];
   // room list (clipped to the list viewport)
   clipY0 = (int)BODY_TOP; clipY1 = (int)BODY_BOT;
@@ -773,7 +847,8 @@ inline const WLang &WX() { return fr ? WFR : WEN; }
 enum Act : uint8_t { A_NONE, A_BACK, A_LANG, A_OPEN, A_ROOM_EDIT, A_ROOM_DEL, A_ROOM_ADD, A_TEST, A_DEV_OPEN, A_DEV_ROOM, A_DEV_DEL, A_DEV_ADD, A_ADD_PICK,
   A_PRESET_MINUS, A_PRESET_PLUS, A_PRE_ROOM, A_PRE_SRC, A_ROOM_PRE_MINUS, A_ROOM_PRE_PLUS, A_TZ, A_RESTART,
   A_KB_KEY, A_KB_SHIFT, A_KB_PAGE, A_KB_SPACE, A_KB_BKSP, A_KB_OK, A_KB_CANCEL, A_KB_SHOW, A_WIFI_SCAN, A_WIFI_NET,
-  A_WX_CHANGE, A_WX_PICK, A_WX_UNIT };
+  A_WX_CHANGE, A_WX_PICK, A_WX_UNIT, A_TUYA_EDIT, A_TUYA_DC_OPEN, A_DC,
+  A_UPD_CHECK, A_UPD_INSTALL, A_UPD_CANCEL, A_UPD_RETRY, A_UPD_CLOSE, A_UPD_OK };
 struct Hit { Rect r; uint8_t act; int arg; };
 Hit hits[64];
 int nhits = 0;
@@ -793,7 +868,7 @@ int hitAt(int x, int y, int &arg) {
 
 Keyboard kb;
 bool kbOpen = false;
-enum KbFor : uint8_t { KB_ROOM, KB_PASS, KB_PLACE };
+enum KbFor : uint8_t { KB_ROOM, KB_PASS, KB_PLACE, KB_TUYA_ID, KB_TUYA_SEC };
 KbFor kbFor = KB_ROOM;
 uint8_t kbRoom = 0;
 bool testRequested = false, restartRequested = false;
@@ -810,8 +885,49 @@ void accountList(const Found *f, int n) {  // n < 0: the cloud could not be reac
   else { nfound = n > MAX_DEVS ? MAX_DEVS : n; for (int i = 0; i < nfound; i++) found[i] = f[i]; addState = AD_DONE; }
   dirty = true;
 }
-const char *FW_VERSION = "1.1";
+const char *FW_VERSION = "1.2";
 float pane = 0, paneMax = 0;  // scroll of the current settings sub-screen
+
+
+// Settings › About › firmware updates. The platform checks GitHub (updCheckRequested), downloads and installs
+// (updInstallRequested / updCancelRequested) and answers with the update*() calls below.
+enum UpdState : uint8_t { U_IDLE, U_CHECKING, U_AVAILABLE, U_DOWNLOADING, U_VERIFYING, U_RESTARTING, U_CONFIRMING, U_DONE,
+                          U_FAILED, U_WENT_BACK };
+enum UpdFail : uint8_t { UF_NONE, UF_CONNECTION, UF_CHECKSUM, UF_WRITE };
+struct UpdUi {
+  UpdState st = U_IDLE;
+  Release rel = {};            // the latest release (or, after a boot on a new version, the installed one)
+  bool newer = false, checked = false, checkFailed = false;
+  time_t checkedAt = 0, installedAt = 0;
+  int pct = 0;
+  UpdFail fail = UF_NONE;
+};
+UpdUi upd;
+bool updCheckRequested = false, updInstallRequested = false, updCancelRequested = false;
+inline bool updBusy() { return upd.st == U_DOWNLOADING || upd.st == U_VERIFYING || upd.st == U_RESTARTING; }
+
+void updateChecked(const Release *r, time_t at) {  // r null: GitHub could not be read
+  upd.checkFailed = !r;
+  if (r) { upd.rel = *r; upd.newer = versionNewer(r->version, FW_VERSION); upd.checked = true; upd.checkedAt = at; }
+  if (upd.st == U_CHECKING || upd.st == U_IDLE || upd.st == U_AVAILABLE) upd.st = upd.newer ? U_AVAILABLE : U_IDLE;
+  dirty = true;
+}
+void updateProgress(int pct, bool verifying) {
+  if (upd.st != U_DOWNLOADING && upd.st != U_VERIFYING) return;
+  upd.pct = pct; upd.st = verifying ? U_VERIFYING : U_DOWNLOADING; dirty = true;
+}
+void updateFailed(UpdFail f, int pct) { upd.fail = f; upd.pct = pct; upd.st = U_FAILED; dirty = true; }
+void updateRestarting() { upd.st = U_RESTARTING; dirty = true; }
+// At boot, after an install: About shows the outcome once (rel = the version installed, its notes).
+void updateBoot(OtaBoot o, const Release &rel, time_t installedAt) {
+  if (o == OB_NONE) return;
+  upd.rel = rel; upd.installedAt = installedAt;
+  upd.st = o == OB_UPDATED ? U_CONFIRMING : U_WENT_BACK;
+  screen = S_ABOUT; pane = 0; dirty = true;
+}
+void updateConfirmed() { if (upd.st == U_CONFIRMING) { upd.st = U_DONE; dirty = true; } }
+
+
 const float PANE_TOP = 51;
 
 void outlinedPill(float x, float y, float w, float h, const Font &f, float size, const char *s, bool enabled) {
@@ -819,12 +935,52 @@ void outlinedPill(float x, float y, float w, float h, const Font &f, float size,
   textC(f, size, x + w / 2, y + h / 2, s, enabled ? C_TEXT : C_OFF);
 }
 
-void subHeader(const char *title) {
-  circle(34, HDR_CY, 22, false, 0, 1.5f, C_BORDER);
-  icon(I_back20, 24, 15, C_TEXT);
+float paneBegin();
+void paneEnd(float contentBottom);
+void subHeader(const char *title, bool back = true) {
+  circle(34, HDR_CY, 22, false, 0, 1.5f, back ? C_BORDER : C_LINE);
+  icon(I_back20, 24, 15, back ? C_TEXT : C_OFF);
   text(F_B16, 66, midBase(HDR_CY, 16), title, C_TEXT, 0.32f);
   hline(12, 468, 50, C_LINE);
-  addHit(12, 3, 44, 44, A_BACK);
+  if (back) addHit(12, 3, 44, 44, A_BACK);
+}
+
+// Wrapped paragraph in width w from `top`; returns the y below it. Drawn only when draw is true (else measured).
+float para(const Font &f, float size, float x, float top, float w, const char *s, uint32_t c, bool draw = true, bool center = false) {
+  const float lh = size * 1.45f;
+  float y = top;
+  char line[200];
+  const char *p = s;
+  while (*p == ' ') p++;
+  while (*p) {
+    int ln = 0;
+    const char *q = p;
+    while (*q) {
+      const char *e = q;
+      while (*e && *e != ' ') e++;
+      int wl = (int)(e - q);
+      if (ln + 1 + wl >= (int)sizeof line) break;
+      char trial[200];
+      memcpy(trial, line, ln);
+      int tl = ln;
+      if (tl) trial[tl++] = ' ';
+      memcpy(trial + tl, q, wl); tl += wl; trial[tl] = 0;
+      if (ln && textW(f, trial) > w) break;
+      memcpy(line, trial, tl + 1); ln = tl;
+      q = e;
+      while (*q == ' ') q++;
+    }
+    if (!ln) break;
+    if (draw) text(f, center ? x + (w - textW(f, line)) / 2 : x, topBase(y + (lh - lineH(size)) / 2, size), line, c);
+    y += lh;
+    p = q;
+  }
+  return y;
+}
+
+void filledPill(float x, float y, float w, float h, const Font &f, float size, const char *s) {
+  rrect(x, y, w, h, h / 2, true, C_TEXT);
+  textC(f, size, x + w / 2, y + h / 2, s, C_BG);
 }
 
 void presetSummary(char *b, size_t n) {
@@ -868,7 +1024,14 @@ bool settingsValue(Screen s, char *b, size_t n, uint32_t &dot) {
     case S_WIFI:
       if (!env.wifiConnected) { snprintf(b, n, "%s", S().notConnected); dot = C_ORANGE; return true; }
       snprintf(b, n, "%s", env.ssid ? env.ssid : ""); dot = C_GREEN; return false;
-    case S_ABOUT: snprintf(b, n, "ESP32-S3"); return false;
+    case S_TUYA:
+      if (!accountReady(acct)) { snprintf(b, n, "%s", U().notSet); dot = C_ORANGE; return true; }
+      snprintf(b, n, "%s", fr ? DCS[acct.dc].fr : DCS[acct.dc].en);
+      dot = cloudStatus == CS_OK ? C_GREEN : cloudStatus == CS_ERROR ? C_ORANGE : C_LABEL;
+      return false;
+    case S_ABOUT:
+      if (upd.newer) { snprintf(b, n, U().availShort, upd.rel.version); dot = C_TEXT; return false; }
+      snprintf(b, n, "%s", FW_VERSION); return false;
     default: return false;
   }
 }
@@ -879,11 +1042,11 @@ void drawSettingsList() {
   struct Row { Screen to; const Icon *ic; const char *lab; };
   const Row home[3] = {{S_ROOMS, &I_setRooms20, L().roomsS}, {S_HEATER, &I_setPlug20, S().devices}, {S_PRESETS, &I_setSliders20, L().presets}};
   const Row panel[3] = {{S_LANG, &I_setGlobe20, L().language}, {S_TZ, &I_setClock20, S().timeZone}, {S_WEATHER, &I_setWx20, WX().weather}};
-  const Row sys[2] = {{S_WIFI, &I_setWifi20, L().wifi}, {S_ABOUT, &I_setInfo20, L().about}};
+  const Row sys[3] = {{S_WIFI, &I_setWifi20, L().wifi}, {S_TUYA, &I_setKey20, U().tuya}, {S_ABOUT, &I_setInfo20, L().about}};
   const struct { const char *title; const Row *rows; int n; } groups[3] = {
-    {S().grpHome, home, 3}, {S().grpPanel, panel, 3}, {S().grpSystem, sys, 2}};
-  const float ROW = 43;  // 8 rows and 3 groups fit the screen without scrolling
-  float y = 55;
+    {S().grpHome, home, 3}, {S().grpPanel, panel, 3}, {S().grpSystem, sys, 3}};
+  const float ROW = 43;  // 9 rows: the list scrolls a little
+  float y = paneBegin() - 4;
   char v[64], fit[64];
   for (auto &g : groups) {
     text(F_M12, 16, topBase(y + 6, 12), g.title, C_LABEL, 0.96f);
@@ -906,6 +1069,7 @@ void drawSettingsList() {
     }
     y = top + 4;
   }
+  paneEnd(y);
 }
 
 // Settings › Language: one row per language, the current one marked.
@@ -1250,33 +1414,276 @@ void drawRoomPresets() {
   paneEnd(y);
 }
 
+// Settings › About: device, firmware, source, then the firmware updates card (canvas "Updates") and Restart.
+void dayMonth(const char *isoDate, char *b, size_t n) {  // "2026-12-04" -> "4 Dec" / "4 Déc"
+  int y = 0, m = 0, d = 0;
+  if (sscanf(isoDate, "%d-%d-%d", &y, &m, &d) != 3 || m < 1 || m > 12) { b[0] = 0; return; }
+  snprintf(b, n, "%d %s", d, (fr ? MO_FR : MO_EN)[m - 1]);
+}
+void whenText(time_t at, char *b, size_t n) {  // "today 16:52" / "4 Dec 16:52"
+  struct tm t; localtime_r(&at, &t);
+  if (t.tm_yday == env.t.tm_yday && t.tm_year == env.t.tm_year) { snprintf(b, n, U().today, t.tm_hour, t.tm_min); return; }
+  snprintf(b, n, "%d %s %02d:%02d", t.tm_mday, (fr ? MO_FR : MO_EN)[t.tm_mon], t.tm_hour, t.tm_min);
+}
+float notesList(float y, bool draw) {
+  for (int i = 0; i < upd.rel.nnotes; i++) {
+    if (draw) circle(30, y + 13 * 1.45f / 2, 2, true, C_LABEL);
+    y = para(F_R13, 13, 40, y, 414, upd.rel.notes[i], C_TEXT, draw);
+  }
+  return y;
+}
+// One state of the updates card, from its inner top; returns the inner bottom. Measured first (draw false).
+float updCard(float y, bool draw) {
+  char t[160], u[200], v[48];
+  const float X = 26, W = 428;
+  switch (upd.st) {
+    case U_IDLE: {
+      float bw = 32 + textW(F_R13, U().check), tw = W - bw - 12;
+      snprintf(t, sizeof t, upd.checked && !upd.newer ? U().latest : U().installed, FW_VERSION);
+      if (upd.checkFailed) snprintf(u, sizeof u, "%s", U().checkFailed);
+      else if (upd.checked) { whenText(upd.checkedAt, v, sizeof v); snprintf(u, sizeof u, U().lastChecked, v); }
+      else snprintf(u, sizeof u, "%s", U().never);
+      float ty = para(F_R15, 15, X, y, tw, t, C_TEXT, false);
+      float h = para(F_R12, 12, X, ty + 2, tw, u, C_LABEL, false) - y;
+      if (h < 44) h = 44;
+      if (draw) {
+        float o = y + (h - (ty - y) - 2 - 12 * 1.45f) / 2;
+        float ty2 = para(F_R15, 15, X, o, tw, t, C_TEXT);
+        para(F_R12, 12, X, ty2 + 2, tw, u, upd.checkFailed ? C_ORANGE : C_LABEL);
+        outlinedPill(454 - bw, y + (h - 44) / 2, bw, 44, F_R13, 13, U().check, true);
+        addHit(454 - bw, y + (h - 44) / 2, bw, 44, A_UPD_CHECK);
+      }
+      return y + h;
+    }
+    case U_CHECKING:
+      if (draw) { spinner(X + 9, y + 22, 18, env.now); text(F_R15, X + 30, midBase(y + 22, 15), U().checking, C_TEXT); }
+      return y + 44;
+    case U_AVAILABLE: {
+      snprintf(t, sizeof t, U().available, upd.rel.version);
+      sizeText(upd.rel.size, fr, u, sizeof u);
+      dayMonth(upd.rel.date, v, sizeof v);
+      if (v[0]) { strncat(u, " · ", sizeof u - strlen(u) - 1); strncat(u, v, sizeof u - strlen(u) - 1); }
+      if (draw) {
+        circle(X + 4, y + 11, 4, true, C_TEXT);
+        float mw = textW(F_R12, u);
+        text(F_R12, 454 - mw, midBase(y + 11, 12), u, C_LABEL);
+        char fit[96]; fitText(F_M15, t, W - 16 - mw - 12, fit, sizeof fit);
+        text(F_M15, X + 16, midBase(y + 11, 15), fit, C_TEXT);
+      }
+      y = notesList(y + 28, draw) + 6;
+      float bw = 40 + textW(F_M14, U().install), tw = W - bw - 12;
+      float kh = para(F_R12, 12, X, y, tw, U().kept, C_LABEL, false) - y, h = kh > 44 ? kh : 44;
+      if (draw) {
+        para(F_R12, 12, X, y + (h - kh) / 2, tw, U().kept, C_LABEL);
+        filledPill(454 - bw, y + (h - 44) / 2, bw, 44, F_M14, 14, U().install);
+        addHit(454 - bw, y + (h - 44) / 2, bw, 44, A_UPD_INSTALL);
+      }
+      return y + h;
+    }
+    case U_DOWNLOADING: case U_VERIFYING: {
+      bool ver = upd.st == U_VERIFYING;
+      if (ver) snprintf(t, sizeof t, "%s", U().verifying); else snprintf(t, sizeof t, U().downloading, upd.rel.version);
+      snprintf(v, sizeof v, "%d %%", upd.pct);
+      if (draw) {
+        spinner(X + 7, y + 11, 15, env.now);
+        text(F_R15, X + 24, midBase(y + 11, 15), t, C_TEXT);
+        float pw = textW(F_M15, v);
+        text(F_M15, 454 - pw, midBase(y + 11, 15), v, C_TEXT);
+        rrect(X, y + 28, W, 8, 4, true, C_LINE);
+        if (upd.pct > 0) rrect(X, y + 28, W * upd.pct / 100.0f, 8, 4, true, C_TEXT);
+        rrect(X, y + 46, W, 42, 8, true, C_CARDSEL);
+        icon(I_pow20, X + 12, y + 57, C_TEXT);
+        text(F_M13, X + 42, midBase(y + 67, 13), U().noPower, C_TEXT);
+      }
+      y += 46 + 42 + 10;
+      const char *hint = ver ? U().verHint : U().dlHint;
+      float bw = 32 + textW(F_R13, S().cancel), tw = W - bw - 12;
+      float kh = para(F_R12, 12, X, y, tw, hint, C_LABEL, false) - y, h = kh > 44 ? kh : 44;
+      if (draw) {
+        para(F_R12, 12, X, y + (h - kh) / 2, tw, hint, C_LABEL);
+        outlinedPill(454 - bw, y + (h - 44) / 2, bw, 44, F_R13, 13, S().cancel, !ver);
+        if (!ver) addHit(454 - bw, y + (h - 44) / 2, bw, 44, A_UPD_CANCEL);
+      }
+      return y + h;
+    }
+    case U_FAILED: case U_WENT_BACK: {
+      bool back = upd.st == U_WENT_BACK;
+      snprintf(t, sizeof t, back ? U().backTitle : U().failTitle, upd.rel.version);
+      if (back) snprintf(u, sizeof u, U().backBody, FW_VERSION);
+      else {
+        char r[96];
+        if (upd.fail == UF_CHECKSUM) snprintf(r, sizeof r, "%s", U().failSum);
+        else if (upd.fail == UF_WRITE) snprintf(r, sizeof r, "%s", U().failWrite);
+        else snprintf(r, sizeof r, U().failConn, upd.pct);
+        char nc[96]; snprintf(nc, sizeof nc, U().nothingChanged, FW_VERSION);
+        snprintf(u, sizeof u, "%s %s", r, nc);
+      }
+      if (draw) circle(X + 4, y + 11, 4, true, C_ORANGE);
+      y = para(F_M15, 15, X + 16, y, W - 16, t, C_ORANGE, draw) + 4;
+      y = para(F_R13, 13, X, y, W, u, C_TEXT, draw) + 8;
+      if (draw) {
+        const char *main = back ? U().ok : S().tryAgain;
+        float bw = 40 + textW(F_M14, main);
+        filledPill(454 - bw, y, bw, 44, F_M14, 14, main);
+        addHit(454 - bw, y, bw, 44, back ? A_UPD_OK : A_UPD_RETRY);
+        if (!back) {
+          float cw = 32 + textW(F_R13, U().close);
+          outlinedPill(454 - bw - 10 - cw, y, cw, 44, F_R13, 13, U().close, true);
+          addHit(454 - bw - 10 - cw, y, cw, 44, A_UPD_CLOSE);
+        }
+      }
+      return y + 44;
+    }
+    case U_CONFIRMING:
+      snprintf(t, sizeof t, U().confirming, upd.rel.version);
+      if (draw) {
+        spinner(X + 9, y + 22, 18, env.now);
+        text(F_R15, X + 30, midBase(y + 13, 15), t, C_TEXT);
+        text(F_R12, X + 30, midBase(y + 33, 12), U().confirmSub, C_LABEL);
+      }
+      return y + 44;
+    case U_DONE: {
+      snprintf(t, sizeof t, U().doneTitle, upd.rel.version);
+      whenText(upd.installedAt, v, sizeof v);
+      snprintf(u, sizeof u, U().doneSub, v);
+      if (draw) {
+        circle(X + 16, y + 18, 16, true, C_GREEN);
+        icon(I_check18, X + 7, y + 6, C_BG);
+        text(F_M15, X + 44, midBase(y + 9, 15), t, C_TEXT);
+        text(F_R12, X + 44, midBase(y + 28, 12), u, C_LABEL);
+      }
+      y = notesList(y + 46, draw) + 6;
+      float bw = 44 + textW(F_M14, U().ok), tw = W - bw - 12;
+      float kh = para(F_R12, 12, X, y, tw, U().doneKept, C_LABEL, false) - y, h = kh > 44 ? kh : 44;
+      if (draw) {
+        para(F_R12, 12, X, y + (h - kh) / 2, tw, U().doneKept, C_LABEL);
+        filledPill(454 - bw, y + (h - 44) / 2, bw, 44, F_M14, 14, U().ok);
+        addHit(454 - bw, y + (h - 44) / 2, bw, 44, A_UPD_OK);
+      }
+      return y + h;
+    }
+    default: return y;
+  }
+}
+
+float sectionLabel(float y, const char *s);
 void drawAbout() {
-  subHeader(L().about);
+  bool busy = updBusy();
+  subHeader(L().about, !busy);
   float y = paneBegin();
   char fw[40];
   snprintf(fw, sizeof fw, "Cezanne Control · %s", FW_VERSION);
-  const char *dt[5] = {S().device, S().screenL, S().firmware, S().heaters, S().source};
-  const char *dd[5] = {"Waveshare ESP32-S3-Touch-LCD-4B", "4″ IPS · 480×480 · touch", fw, "Tuya Cloud · Central Europe",
-                       "github.com/sciobanu/CezanneControl"};
+  const char *dt[3] = {S().device, S().firmware, S().source};
+  const char *dd[3] = {"Waveshare ESP32-S3-Touch-LCD-4B", fw, "github.com/sciobanu/CezanneControl"};
   const float RH = 37;
-  rrect(12, y, 456, 8 + 5 * RH, 10, true, C_CARD);
+  rrect(12, y, 456, 8 + 3 * RH, 10, true, C_CARD);
   char fit[64];
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < 3; i++) {
     float top = y + 4 + i * RH, cy = top + RH / 2;
     float lw = text(F_R13, 26, midBase(cy, 13), dt[i], C_LABEL) - 26;
     float vw = fitText(F_R14, dd[i], 428 - lw - 16, fit, sizeof fit);
     text(F_R14, 454 - vw, midBase(cy, 14), fit, C_TEXT);
-    if (i < 4) hline(26, 454, (int)(top + RH), C_LINE);
+    if (i < 2) hline(26, 454, (int)(top + RH), C_LINE);
   }
-  y += 8 + 5 * RH + 10;
+  y += 8 + 3 * RH + 10;
+  y = sectionLabel(y, U().updates);
+  float h = updCard(y + 12, false) - y + 12;
+  rrect(12, y, 456, h, 10, true, C_CARD);
+  updCard(y + 12, true);
+  y += h + 10;
   const char *lab = restartRequested ? S().restarting : S().restart;
   float bw = 32 + 24 + textW(F_R13, lab);
+  bool can = !restartRequested && !busy;
   rrect(12, y, bw, 44, 22, false, 0, 1.5f, C_BORDER);
-  uint32_t c = restartRequested ? C_OFF : C_TEXT;
+  uint32_t c = can ? C_TEXT : C_OFF;
   icon(I_restart16, 28, y + 14, c);
   text(F_R13, 52, midBase(y + 22, 13), lab, c);
-  if (!restartRequested) addHit(12, y, bw, 44, A_RESTART);
+  if (can) addHit(12, y, bw, 44, A_RESTART);
   paneEnd(y + 44);
+}
+
+// Full screen while the new firmware is being started: no touch.
+void drawRestartPage() {
+  clear(0x111215);
+  char t[96];
+  snprintf(t, sizeof t, U().installing, upd.rel.version);
+  spinner(240, 170, 28, env.now);
+  textC(F_R17, 17, 240, 214, t, C_TEXT);
+  float tw = textW(F_M13, U().noPower), pw = tw + 28 + 22, px = 240 - pw / 2;
+  rrect(px, 238, pw, 36, 18, true, C_CARD);
+  icon(I_pow16, px + 14, 248, C_TEXT);
+  text(F_M13, px + 36, midBase(256, 13), U().noPower, C_TEXT);
+  para(F_R12, 12, 60, 290, 360, U().restartSub, C_LABEL, true, true);
+}
+
+// Settings › Tuya account: status + Test, data centre, Access ID, Access Secret (masked), hints.
+void drawTuya() {
+  subHeader(U().tuya);
+  float y = paneBegin();
+  bool ready = accountReady(acct), running = env.test == T_RUNNING;
+  bool bad = ready && !running && (env.test == T_FAIL || cloudStatus == CS_ERROR);
+  char st[80], h[32], sub[96];
+  heatersText(h, sizeof h, cfg.nd);
+  const char *dcName = fr ? DCS[acct.dc].fr : DCS[acct.dc].en;
+  if (!ready) snprintf(st, sizeof st, "%s", U().notSet);
+  else if (running) snprintf(st, sizeof st, "%s", S().testing);
+  else if (bad) snprintf(st, sizeof st, "%s", S().listFailed);
+  else if (cloudStatus == CS_OK) snprintf(st, sizeof st, S().okStatus, h);
+  else snprintf(st, sizeof st, "%s", L().tuyaStarting);
+  if (ready) snprintf(sub, sizeof sub, "%s", dcName); else snprintf(sub, sizeof sub, "%s", U().notSetSub);
+  float cy = y + 30;
+  rrect(12, y, 456, 60, 10, true, C_CARD);
+  uint32_t dot = !ready || bad ? C_ORANGE : running || cloudStatus != CS_OK ? C_LABEL : C_GREEN;
+  circle(31, cy, 5, true, dot);
+  text(F_R15, 48, midBase(cy - 9, 15), st, !ready || bad ? C_ORANGE : C_TEXT);
+  char fit[96];
+  fitText(F_R12, sub, 300, fit, sizeof fit);
+  text(F_R12, 48, midBase(cy + 10, 12), fit, C_LABEL);
+  bool canTest = ready && !running;
+  float bw = 28 + textW(F_R13, S().test);
+  outlinedPill(462 - bw, cy - 20, bw, 40, F_R13, 13, S().test, canTest);
+  if (canTest) addHit(462 - bw, cy - 20, bw, 40, A_TEST);
+  y += 60 + 8;
+  char idm[64], sm[64];
+  maskKey(acct.id, idm, sizeof idm); maskKey(acct.secret, sm, sizeof sm);
+  struct { const char *lab, *val; int act, arg; } rows[3] = {
+    {U().dc, dcName, A_TUYA_DC_OPEN, 0}, {U().accessId, idm[0] ? idm : U().tapToEnter, A_TUYA_EDIT, 0},
+    {U().secret, sm[0] ? sm : U().tapToEnter, A_TUYA_EDIT, 1}};
+  rrect(12, y, 456, 52 * 3, 10, true, C_CARD);
+  for (int i = 0; i < 3; i++) {
+    float top = y + 52 * i, rcy = top + 26;
+    if (i) hline(12, 468, (int)top, C_LINE);
+    text(F_R14, 26, midBase(rcy, 14), rows[i].lab, C_TEXT);
+    bool empty = rows[i].val == U().tapToEnter;
+    float vw = fitText(F_R14, rows[i].val, 230, fit, sizeof fit);
+    text(F_R14, 430 - vw, midBase(rcy, 14), fit, empty ? C_LABEL : C_TEXT);
+    icon(I_chev16, 442, rcy - 8, C_LABEL);
+    addHit(12, top, 456, 52, rows[i].act, rows[i].arg);
+  }
+  y += 52 * 3 + 10;
+  y = para(F_R12, 12, 14, y, 452, U().tuyaHint1, C_LABEL) + 6;
+  y = para(F_R12, 12, 14, y, 452, U().tuyaHint2, C_LABEL);
+  paneEnd(y);
+}
+
+// Settings › Tuya account › Data centre: where the Tuya cloud project lives.
+void drawTuyaDc() {
+  subHeader(U().dc);
+  float y = paneBegin();
+  rrect(12, y, 456, 46 * NDCS, 10, true, C_CARD);
+  for (int i = 0; i < NDCS; i++, y += 46) {
+    float cy = y + 23;
+    bool on = i == acct.dc;
+    if (i) hline(12, 468, (int)y, C_LINE);
+    text(F_R15, 26, midBase(cy, 15), fr ? DCS[i].fr : DCS[i].en, C_TEXT);
+    const char *host = DCS[i].host + 8;  // without https://
+    float hw = textW(F_R12, host);
+    text(F_R12, 424 - hw, midBase(cy, 12), host, C_LABEL);
+    circle(444, cy, 10, false, 0, 1.5f, on ? C_TEXT : C_BORDER);
+    if (on) circle(444, cy, 5, true, C_TEXT);
+    addHit(12, y, 456, 46, A_DC, i);
+  }
+  paneEnd(y);
 }
 
 void drawWifi();  // Wi-Fi sub-screen (below)
@@ -1289,6 +1696,7 @@ float kbKeyX(int row, int col) {
   return 12 + (10 - k) * KB_KEY_STEP / 2 + col * KB_KEY_STEP;
 }
 bool kbCanOk() {
+  if (kbFor == KB_TUYA_ID || kbFor == KB_TUYA_SEC) return keyValid(kb.buf);
   if (kbFor == KB_PLACE) return !blankName(kb.buf) && kb.chars() >= 2;
   return kbFor == KB_ROOM ? !blankName(kb.buf) : strlen(kb.buf) >= 8;
 }
@@ -1357,7 +1765,7 @@ void drawKeyboard() {
 void openKeyboard(KbFor f, const char *title, const char *init, int maxChars) {
   kbFor = f;
   copyUtf8(kbTitle, title, sizeof kbTitle);
-  kb.begin(init, maxChars, f == KB_PASS);
+  kb.begin(init, maxChars, f == KB_PASS || f == KB_TUYA_SEC);
   kbOpen = true;
 }
 
@@ -1369,10 +1777,11 @@ void wxPick(int i);       // a search result tapped
 void act(int a, int arg) {
   switch (a) {
     case A_BACK:
-      if (screen == S_HEATER && env.test != T_RUNNING) env.test = T_IDLE;  // a stale result would outlive a recovery
+      if (updBusy()) break;
+      if ((screen == S_HEATER || screen == S_TUYA) && env.test != T_RUNNING) env.test = T_IDLE;  // a stale result would outlive a recovery
       if (screen == S_WEATHER) { search = SR_IDLE; nplaces = 0; }  // results are not kept
       screen = screen == SETTINGS || screen == WEATHER ? MAIN : screen == S_DEVICE || screen == S_ADD ? S_HEATER
-             : screen == S_ROOMPRE ? S_PRESETS : SETTINGS;
+             : screen == S_ROOMPRE ? S_PRESETS : screen == S_TUYA_DC ? S_TUYA : SETTINGS;
       pane = 0;
       break;
     case A_LANG: if (fr != (arg == 1)) { fr = arg == 1; langChanged = true; } break;
@@ -1416,7 +1825,25 @@ void act(int a, int arg) {
       break;
     case A_ROOM_PRE_MINUS: if (bumpRoomPreset(cfg, preRoom, (PresetKind)arg, -5)) settingsChanged = true; break;
     case A_ROOM_PRE_PLUS: if (bumpRoomPreset(cfg, preRoom, (PresetKind)arg, 5)) settingsChanged = true; break;
-    case A_RESTART: restartRequested = true; break;
+    case A_RESTART: if (!updBusy()) restartRequested = true; break;
+    case A_TUYA_EDIT:
+      openKeyboard(arg ? KB_TUYA_SEC : KB_TUYA_ID, arg ? U().secret : U().accessId, "", (int)KEY_BYTES - 1);
+      break;
+    case A_TUYA_DC_OPEN: screen = S_TUYA_DC; pane = 0; break;
+    case A_DC:
+      if (arg >= 0 && arg < NDCS && arg != acct.dc) { acct.dc = arg; accountChanged = true; }
+      screen = S_TUYA; pane = 0;
+      break;
+    case A_UPD_CHECK: upd.st = U_CHECKING; updCheckRequested = true; break;
+    case A_UPD_INSTALL: case A_UPD_RETRY:
+      upd.st = U_DOWNLOADING; upd.pct = 0; upd.fail = UF_NONE; updInstallRequested = true;
+      break;
+    case A_UPD_CANCEL: if (upd.st == U_DOWNLOADING) { updCancelRequested = true; upd.st = U_AVAILABLE; upd.pct = 0; } break;
+    case A_UPD_CLOSE: upd.st = upd.newer ? U_AVAILABLE : U_IDLE; break;
+    case A_UPD_OK:
+      if (upd.st == U_DONE) { upd.st = U_IDLE; upd.newer = false; screen = MAIN; }
+      else if (upd.st == U_WENT_BACK) upd.st = upd.newer ? U_AVAILABLE : U_IDLE;
+      break;
     case A_KB_KEY: { const char *k = KB_KEYS[kb.page][arg / 10][arg % 10]; if (k) kb.type(k); break; }
     case A_KB_SHIFT: kb.shift(); break;
     case A_KB_PAGE: kb.setPage((KbPage)arg); break;
@@ -1427,7 +1854,10 @@ void act(int a, int arg) {
     case A_KB_OK:
       if (kbFor == KB_ROOM) { if (renameRoom(cfg, kbRoom, kb.buf)) settingsChanged = true; }
       else if (kbFor == KB_PLACE) wxStartSearch();
+      else if (kbFor == KB_TUYA_ID) { copyTrim(acct.id, kb.buf, sizeof acct.id); accountChanged = true; }
+      else if (kbFor == KB_TUYA_SEC) { copyTrim(acct.secret, kb.buf, sizeof acct.secret); accountChanged = true; }
       else wifiPassword();
+      memset(kb.buf, 0, sizeof kb.buf);  // a typed key or password does not stay in memory
       kbOpen = false;
       break;
     case A_WIFI_SCAN: scanRequested = true; break;
@@ -1592,7 +2022,8 @@ void draw(uint16_t *buffer) {
   fb = buffer;
   nhits = 0;
   clear(C_BG);
-  if (kbOpen) drawKeyboard();
+  if (upd.st == U_RESTARTING) drawRestartPage();
+  else if (kbOpen) drawKeyboard();
   else if (screen == SETTINGS) drawSettingsList();
   else if (screen == S_ROOMS) drawRooms();
   else if (screen == S_HEATER) drawHeater();
@@ -1601,6 +2032,8 @@ void draw(uint16_t *buffer) {
   else if (screen == S_TZ) drawTimeZone();
   else if (screen == S_WIFI) drawWifi();
   else if (screen == S_ABOUT) drawAbout();
+  else if (screen == S_TUYA) drawTuya();
+  else if (screen == S_TUYA_DC) drawTuyaDc();
   else if (screen == S_LANG) drawLanguage();
   else if (screen == S_DEVICE) drawDevice();
   else if (screen == S_ADD) drawAddHeater();
@@ -1631,6 +2064,11 @@ void setFromAngle(int x, int y) {
 void pressMain(int x, int y) {
   if (rLogo.in(x, y)) { screen = SETTINGS; dirty = true; return; }
   if (rWx.w > 0 && rWx.in(x, y)) { drag = D_OTHER; screen = WEATHER; dirty = true; return; }
+  if (!accountReady(acct)) {
+    drag = D_OTHER;
+    if (rSetup.in(x, y, 4)) { screen = S_TUYA; pane = 0; dirty = true; }
+    return;
+  }
   if (x >= LIST_X && x < 194 && y >= BODY_TOP && y < BODY_BOT) { drag = D_LIST; scrollStart = listScroll; moved = false; return; }
   float vx = 40 + (x - DIAL_X) / DIAL_K, vy = -12 + (y - DIAL_Y) / DIAL_K;
   float dist = sqrtf((vx - 125) * (vx - 125) + (vy - 73.98f) * (vy - 73.98f));
@@ -1674,7 +2112,7 @@ void touch(bool down, int x, int y, uint32_t now) {
     else if (env.offline) pressNoWifi(x, y);
     else pressMain(x, y);
   } else if (down) {
-    if (drag == D_TAP && !kbOpen && screen != SETTINGS) {  // sub-screens scroll by dragging
+    if (drag == D_TAP && !kbOpen) {  // Settings and its sub-screens scroll by dragging
       int dy = y - downY;
       if (dy > 8 || dy < -8) moved = true;
       if (moved) {

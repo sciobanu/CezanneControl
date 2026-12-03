@@ -11,13 +11,33 @@
 #include "Arduino_GFX_Library.h"
 #include "TouchDrvGT911.hpp"
 #include "pin_config.h"
-#include "wifi_secrets.h"
+#include <esp_ota_ops.h>
 #include "ui.h"
 #include "tuya_cloud.h"
+#include "ota_net.h"
+// Secrets are not part of the published firmware: Wi-Fi and the Tuya keys are settings (NVS). A local build may
+// still have wifi_secrets.h / tuya_secrets.h: the first-boot Wi-Fi default, and Tuya keys moved into NVS once.
+#if __has_include("wifi_secrets.h")
+#include "wifi_secrets.h"
+#else
+#define WIFI_SSID ""
+#define WIFI_PASSWORD ""
+#endif
+#if __has_include("tuya_secrets.h")
+#include "tuya_secrets.h"
+#define HAVE_TUYA_SECRETS 1
+#else
+#define TUYA_DEVICE_ID ""
+#define HAVE_TUYA_SECRETS 0
+#endif
 #include "sound.h"
 #include "weather_net.h"
 
 #define CLOUD_READ_ONLY 0  // 1: read the heater only; 0: panel actions command it
+
+// A new firmware is kept only once it has started and reached Wi-Fi (otaConfirm in loop); restarting before
+// that makes the bootloader go back to the previous one.
+extern "C" bool verifyRollbackLater() { return true; }
 
 const uint32_t OFFLINE_AFTER_MS = 8000;  // grace period before the No Wi-Fi screen
 const uint32_t AUTO_RETRY_MS = 30000;    // "Retrying automatically every 30 s."
@@ -64,7 +84,7 @@ const char *const PRESET_KEYS[3] = {"pCom", "pEco", "pAway"};
 void loadAway() {
   ui::away = prefs.getBool("away", false);
   if (prefs.isKey("awDev")) { ui::decodeAway(prefs.getString("awDev", "").c_str()); return; }
-  int k = devIndex(ui::cfg, TUYA_DEVICE_ID);
+  int k = devIndex(ui::cfg, TUYA_DEVICE_ID);  // "" when built without tuya_secrets.h: nothing to migrate
   if (!prefs.isKey("awDp") || k < 0 || k >= ui::nheaters) return;
   ui::Heater &h = ui::heaters[k];
   h.awaySaved = ui::away; h.awayOn = prefs.getBool("awOn", false);
@@ -120,6 +140,91 @@ void saveSettings() {
 void saveWifi() {
   prefs.putString("wSsid", ui::cfg.ssid);
   prefs.putString("wPass", ui::cfg.pass);
+}
+
+void saveAway();
+// Settings › Tuya account: NVS tuDc / tuId / tuSec. Never logged.
+void loadAccount() {
+  if (prefs.isKey("tuId")) {
+    accountSet(ui::acct, prefs.getString("tuDc", "eu").c_str(), prefs.getString("tuId", "").c_str(), prefs.getString("tuSec", "").c_str());
+    return;
+  }
+  accountSet(ui::acct, "eu", "", "");
+#if HAVE_TUYA_SECRETS
+  TuyaAccount built;
+  accountSet(built, "eu", TUYA_ACCESS_ID, TUYA_ACCESS_SECRET);
+  if (accountReady(built)) {  // the keys this firmware was built with move into the settings, once
+    ui::acct = built;
+    prefs.putString("tuDc", DCS[built.dc].id); prefs.putString("tuId", built.id); prefs.putString("tuSec", built.secret);
+    Serial.println("[tuya] keys moved from tuya_secrets.h into the settings");
+  }
+#endif
+}
+void saveAccount() {
+  prefs.putString("tuDc", DCS[ui::acct.dc].id); prefs.putString("tuId", ui::acct.id); prefs.putString("tuSec", ui::acct.secret);
+  Serial.printf("[tuya] account saved (%s)\n", DCS[ui::acct.dc].id);
+}
+
+// Firmware updates: what the last install left in NVS (otaFrom, otaTo, otaNote, otaAt), read once at boot.
+bool otaConfirmPending = false;
+void otaForget() { prefs.remove("otaFrom"); prefs.remove("otaTo"); prefs.remove("otaNote"); prefs.remove("otaAt"); }
+void otaBootCheck() {
+  String from = prefs.getString("otaFrom", ""), to = prefs.getString("otaTo", "");
+  OtaBoot o = otaBootOutcome(ui::FW_VERSION, from.c_str(), to.c_str());
+  if (o == OB_NONE) { if (to.length()) otaForget(); return; }
+  Release r = {};
+  copyStr(r.version, to.c_str(), sizeof r.version);
+  String notes = prefs.getString("otaNote", "");
+  for (int a = 0; a < (int)notes.length() && r.nnotes < OTA_NOTES;) {
+    int e = notes.indexOf('\n', a);
+    if (e < 0) e = notes.length();
+    copyStr(r.notes[r.nnotes++], notes.substring(a, e).c_str(), OTA_NOTE_BYTES);
+    a = e + 1;
+  }
+  ui::updateBoot(o, r, (time_t)prefs.getULong64("otaAt", 0));
+  if (o == OB_UPDATED) { otaConfirmPending = true; Serial.printf("[ota] running %s: confirming once Wi-Fi is up\n", ui::FW_VERSION); }
+  else { otaForget(); Serial.printf("[ota] %s did not start correctly: back on %s\n", to.c_str(), ui::FW_VERSION); }
+}
+void otaSaveInstall() {  // before the restart into the new firmware
+  String notes;
+  for (int i = 0; i < ui::upd.rel.nnotes; i++) { if (i) notes += '\n'; notes += ui::upd.rel.notes[i]; }
+  prefs.putString("otaFrom", ui::FW_VERSION); prefs.putString("otaTo", ui::upd.rel.version);
+  prefs.putString("otaNote", notes); prefs.putULong64("otaAt", (uint64_t)time(nullptr));
+}
+// Check, install, progress and restart between the About screen and the update task.
+void updatesLink(uint32_t now, bool connected) {
+  static uint32_t onlineSince = 0, lastCheck = 0, restartAt = 0;
+  static bool checked = false, manual = false;
+  if (!connected || !ui::env.timeValid) onlineSince = now;
+  if (otaConfirmPending && connected) {
+    esp_ota_mark_app_valid_cancel_rollback();
+    otaConfirmPending = false; otaForget();
+    ui::updateConfirmed();
+    Serial.printf("[ota] %s confirmed\n", ui::FW_VERSION);
+  }
+  if (ui::updCheckRequested) { ui::updCheckRequested = false; manual = true; otaCheck(); }
+  else if (connected && ui::env.timeValid && !otaBusy() && otaCheckDue(now, lastCheck, checked, onlineSince)) { checked = true; lastCheck = now; otaCheck(); }
+  Release r; bool ok;
+  if (otaTakeCheck(r, ok)) {
+    checked = true; lastCheck = now;
+    if (ok || manual) ui::updateChecked(ok ? &r : nullptr, time(nullptr));  // a silent daily check failing shows nothing
+    if (ok) Serial.printf("[ota] latest %s (running %s)\n", r.version, ui::FW_VERSION);
+    manual = false;
+  }
+  if (ui::updInstallRequested) { ui::updInstallRequested = false; otaInstall(ui::upd.rel); Serial.printf("[ota] installing %s\n", ui::upd.rel.version); }
+  if (ui::updCancelRequested) { ui::updCancelRequested = false; otaCancel(); }
+  int pct; bool ver;
+  if (otaTakeProgress(pct, ver)) ui::updateProgress(pct, ver);
+  int fail = 0, at = 0, res = otaTakeResult(fail, at);
+  if (res > 0) { otaSaveInstall(); ui::updateRestarting(); restartAt = now | 1; }
+  else if (res < 0) ui::updateFailed(fail == 2 ? ui::UF_CHECKSUM : fail == 3 ? ui::UF_WRITE : ui::UF_CONNECTION, at);
+  if (restartAt && now - restartAt > 2500) {  // the restart page has been on screen
+    if (ui::settingsChanged) saveSettings();
+    if (ui::awayChanged) saveAway();
+    prefs.end();
+    delay(100);
+    ESP.restart();
+  }
 }
 
 void saveAway() {
@@ -273,6 +378,8 @@ void setup() {
   ui::tzSel = tz >= 0 ? tz : TZ_DEFAULT;
   if (prefs.isKey("wxTz")) prefs.remove("wxTz");  // left by a test build that took the zone from the weather place
   loadSettings();
+  loadAccount();
+  otaBootCheck();
 
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
@@ -282,11 +389,12 @@ void setup() {
 
   ui::env.ssid = ui::cfg.ssid;
   ui::onCommand = cloudSubmit;
-  cloudBegin(CLOUD_READ_ONLY);
+  cloudBegin(CLOUD_READ_ONLY, ui::acct);
+  otaBegin();
   cloudSetDevices(ui::cfg);
   wxBegin();
   loadWeather();
-  Serial.println("Cezanne Control ready");
+  Serial.printf("Cezanne Control %s ready\n", ui::FW_VERSION);
 }
 
 void loop() {
@@ -332,7 +440,9 @@ void loop() {
     ui::soundReq = 0;
   }
   static uint32_t lastSpin = 0;
-  bool spinning = ui::waitingShown() || (ui::screen == ui::S_WEATHER && ui::search == ui::SR_RUNNING) ||
+  bool updSpin = ui::upd.st == ui::U_CHECKING || ui::upd.st == ui::U_DOWNLOADING || ui::upd.st == ui::U_VERIFYING ||
+                 ui::upd.st == ui::U_RESTARTING || ui::upd.st == ui::U_CONFIRMING;
+  bool spinning = updSpin || ui::waitingShown() || (ui::screen == ui::S_WEATHER && ui::search == ui::SR_RUNNING) ||
                   (ui::screen == ui::WEATHER && !ui::wx.valid && ui::wxState == ui::WXS_LOADING);
   if (spinning && now - lastSpin >= 60) { lastSpin = now; ui::dirty = true; }
 
@@ -349,6 +459,8 @@ void loop() {
   if (!memAt || (now - memAt > 60000 && memAt < 60000)) { memAt = now | 1; logMemory(); }  // at start and after a minute
   if (ui::awayChanged) { ui::awayChanged = false; saveAway(); }
   if (ui::settingsChanged) { ui::settingsChanged = false; saveSettings(); cloudSetDevices(ui::cfg); }
+  if (ui::accountChanged) { ui::accountChanged = false; saveAccount(); cloudSetAccount(ui::acct); }
+  updatesLink(now, connected);
   wifiScreen(now);
   weatherLink(now);
 
@@ -375,7 +487,7 @@ void loop() {
   CloudStatus cs = cloudState();
   if (cs != ui::cloudStatus) { ui::cloudStatus = cs; ui::dirty = true; }
   cloudTouch(ui::lastTouch, ui::holdTemp);
-  cloudPause(ui::screen == ui::WEATHER);
+  cloudPause(ui::screen == ui::WEATHER || otaBusy());
 
   if (ui::dirty) {
     ui::draw(cv->getFramebuffer());
