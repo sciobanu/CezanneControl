@@ -1,0 +1,153 @@
+{
+ "success": true,
+ "result": [
+  {
+   "category": "qn",
+   "name": "Radiateur Salon1",
+   "online": true,
+   "product_name": "HT-23AEW/24DEW/24CEW",
+   "status": [
+    {
+     "code": "switch",
+     "value": true
+    },
+    {
+     "code": "temp_set",
+     "value": 70
+    },
+    {
+     "code": "mode",
+     "value": "antifreezing"
+    },
+    {
+     "code": "child_lock",
+     "value": false
+    },
+    {
+     "code": "work_state",
+     "value": "antifreezing"
+    },
+    {
+     "code": "fault",
+     "value": 0
+    },
+    {
+     "code": "power_consumption",
+     "value": 1
+    },
+    {
+     "code": "use_time",
+     "value": 0
+    },
+    {
+     "code": "P",
+     "value": "////////////////////////////////////////////////////////"
+    },
+    {
+     "code": "window",
+     "value": true
+    },
+    {
+     "code": "temp_calibration",
+     "value": 0
+    }
+   ],
+   "id": "devfake00xxxxxxxxxxxxx",
+   "uid": "eu0000000000fakeuid"
+  },
+  {
+   "category": "qn",
+   "name": "Radiateur Salon2",
+   "online": true,
+   "product_name": "HEATER-24EEW/EEBW/FEFW/AEFW",
+   "status": [
+    {
+     "code": "switch",
+     "value": true
+    },
+    {
+     "code": "temp_set",
+     "value": 70
+    },
+    {
+     "code": "mode",
+     "value": "antifreezing"
+    },
+    {
+     "code": "child_lock",
+     "value": false
+    },
+    {
+     "code": "work_state",
+     "value": "antifreezing"
+    },
+    {
+     "code": "fault",
+     "value": 0
+    },
+    {
+     "code": "P",
+     "value": "////////////////////////////////////////////////////////"
+    },
+    {
+     "code": "window",
+     "value": true
+    },
+    {
+     "code": "temp_calibration",
+     "value": 0
+    }
+   ],
+   "id": "devfake01xxxxxxxxxxxxx",
+   "uid": "eu0000000000fakeuid"
+  },
+  {
+   "category": "qn",
+   "name": "Radiateur Chambre1",
+   "online": false,
+   "product_name": "HEATER-24EEW/EEBW/FEFW/AEFW",
+   "status": [
+    {
+     "code": "switch",
+     "value": true
+    },
+    {
+     "code": "temp_set",
+     "value": 70
+    },
+    {
+     "code": "mode",
+     "value": "antifreezing"
+    },
+    {
+     "code": "child_lock",
+     "value": false
+    },
+    {
+     "code": "work_state",
+     "value": "antifreezing"
+    },
+    {
+     "code": "fault",
+     "value": 0
+    },
+    {
+     "code": "P",
+     "value": "////////////////////////////////////////////////////////"
+    },
+    {
+     "code": "window",
+     "value": true
+    },
+    {
+     "code": "temp_calibration",
+     "value": 0
+    }
+   ],
+   "id": "devfake02xxxxxxxxxxxxx",
+   "uid": "eu0000000000fakeuid"
+  }
+ ],
+ "t": 1,
+ "tid": "x"
+}

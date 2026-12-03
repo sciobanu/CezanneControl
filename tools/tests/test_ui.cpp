@@ -8,19 +8,34 @@
 static std::vector<Cmd> sent;
 static void record(const Cmd &c) { sent.push_back(c); }
 
+static const char *H1 = "devfake00xxxxxxxxxxxxx", *H2 = "devfake01xxxxxxxxxxxxx", *H3 = "devfake02xxxxxxxxxxxxx";
+// A heater's state as the cloud reports it.
+static void setHeater(int k, bool on, HMode mode, float target, bool online = true) {
+  HeaterState &h = ui::heaters[k].s;
+  h = HeaterState{}; h.valid = true; h.online = online; h.on = on; h.mode = mode; h.target = target;
+  strcpy(h.modeDp, dpFromMode(mode) ? dpFromMode(mode) : "");
+  ui::heaters[k].targetKnown = true;
+  ui::deriveRooms();
+}
+// One heater (Radiateur Salon1) in the living room.
 static void reset(bool on, HMode mode, float target, bool online = true) {
   sent.clear();
   settingsDefaults(ui::cfg, "Home", "pw123456");
-  ui::nrooms = 0; ui::sel = 0;
+  addDevice(ui::cfg, H1, "Radiateur Salon1"); setDevRoom(ui::cfg, H1, 1);
+  ui::nrooms = 0; ui::nheaters = 0; ui::sel = 0;
   ui::syncRooms();
-  ui::pollRequested = false;
+  ui::pollRequested = false; ui::settingsChanged = false;
   ui::onCommand = record;
   ui::cmdIssued = 0;
   ui::away = false; ui::awayChanged = false;
-  ui::Room &r = ui::rooms[0];
-  r.valid = true; r.online = online; r.on = on; r.mode = mode; r.target = target;
-  r.targetKnown = true; strcpy(r.modeDp, dpFromMode(mode) ? dpFromMode(mode) : "");
+  setHeater(0, on, mode, target, online);
   ui::sel = 0;
+}
+// The cloud answers with the same state for every added heater.
+static void applyHeater(const HeaterState &s) {
+  DevPoll p[MAX_DEVS] = {};
+  for (int k = 0; k < ui::cfg.nd; k++) { strcpy(p[k].id, ui::cfg.devs[k].id); p[k].s = s; }
+  ui::applyDevices(p, ui::cfg.nd);
 }
 static HeaterState snap(bool on, HMode mode, float target, uint32_t cmdDone) {
   HeaterState s; s.valid = true; s.online = true; s.on = on; s.mode = mode; s.target = target; s.cmdDone = cmdDone;
@@ -81,11 +96,11 @@ TEST(ui_stale_snapshot_ignored) {
   reset(true, HMode::Eco, 17.5f);
   ui::preset(HMode::Comfort);  // mode (1), then temp_set (2)
   CHECK(ui::cmdIssued == 2);
-  ui::applyHeater(snap(true, HMode::Eco, 17.5f, 0));
+  applyHeater(snap(true, HMode::Eco, 17.5f, 0));
   CHECK(ui::rooms[0].mode == HMode::Comfort);
-  ui::applyHeater(snap(true, HMode::Comfort, 19, 1));  // only the mode done yet: still stale
+  applyHeater(snap(true, HMode::Comfort, 19, 1));  // only the mode done yet: still stale
   CHECK(ui::rooms[0].target == 21.0f);
-  ui::applyHeater(snap(true, HMode::Comfort, 21, 2));
+  applyHeater(snap(true, HMode::Comfort, 21, 2));
   CHECK(ui::rooms[0].target == 21.0f);
 }
 TEST(ui_away_from_comfort) {
@@ -93,7 +108,7 @@ TEST(ui_away_from_comfort) {
   ui::toggleAway();
   CHECK(ui::away); CHECK(ui::awayChanged);
   CHECK(sent.size() == 2); CHECK(isCmd(0, "mode", "economics")); CHECK(isTemp(1, 160));
-  CHECK(ui::awayT == 0);
+  CHECK(ui::heaters[0].awayT == 0);
   sent.clear();
   ui::toggleAway();
   CHECK(!ui::away);
@@ -111,7 +126,7 @@ TEST(ui_away_cancelled_by_external_change) {
   reset(true, HMode::Comfort, 21);
   ui::toggleAway();
   ui::awayChanged = false;
-  ui::applyHeater(snap(true, HMode::Comfort, 21, ui::cmdIssued));  // someone switched it back in the app
+  applyHeater(snap(true, HMode::Comfort, 21, ui::cmdIssued));  // someone switched it back in the app
   CHECK(!ui::away); CHECK(ui::awayChanged);
   sent.clear();
   ui::toggleAway();  // starts a new Away, no restore
@@ -121,7 +136,7 @@ TEST(ui_away_cancelled_by_external_change) {
 TEST(ui_manual_change_cancels_away) {
   reset(true, HMode::Comfort, 21);
   ui::toggleAway();
-  ui::applyHeater(snap(true, HMode::Eco, 17.5f, ui::cmdIssued));  // heater reports Eco's own target
+  applyHeater(snap(true, HMode::Eco, 17.5f, ui::cmdIssued));  // heater reports Eco's own target
   CHECK(ui::away);
   ui::awayChanged = false; sent.clear();
   ui::step(+0.5f);  // Eco 17.5 -> 18.0 is a manual change
@@ -133,7 +148,7 @@ TEST(ui_offline_ignores_touch) {
   ui::togglePower(); ui::preset(HMode::Eco); ui::step(+0.5f); ui::allOff(); ui::toggleAway();
   CHECK(sent.empty());
   reset(true, HMode::Comfort, 21);
-  ui::rooms[0].valid = false;  // no snapshot yet
+  ui::heaters[0].s.valid = false; ui::deriveRooms();  // no snapshot yet
   ui::togglePower();
   CHECK(sent.empty());
 }
@@ -164,7 +179,7 @@ TEST(ui_state_text) {
 TEST(ui_away_restores_programme) {  // review #6
   reset(true, HMode::Programme, 19);
   HeaterState s = snap(true, HMode::Programme, 19, 0); strcpy(s.modeDp, "p2");
-  ui::applyHeater(s);
+  applyHeater(s);
   ui::toggleAway();
   CHECK(isCmd(0, "mode", "economics"));
   sent.clear();
@@ -200,7 +215,7 @@ TEST(ui_away_from_eco_restores_target) {
   reset(true, HMode::Eco, 18.5f);
   ui::toggleAway();
   CHECK(sent.size() == 2); CHECK(isCmd(0, "mode", "economics")); CHECK(isTemp(1, 160));
-  CHECK(ui::awayT == 18.5f);
+  CHECK(ui::heaters[0].awayT == 18.5f);
   sent.clear();
   ui::toggleAway();
   CHECK(sent.size() == 1); CHECK(isTemp(0, 185));
@@ -239,33 +254,29 @@ TEST(ui_rooms_follow_settings) {
   CHECK_EQ_STR(ui::roomName(ui::rooms[1]), "Kitchen");
   CHECK(ui::rooms[0].valid);  // the linked room keeps its heater state
   ui::fr = true; CHECK_EQ_STR(ui::roomName(ui::rooms[0]), "Salon"); CHECK_EQ_STR(ui::roomName(ui::rooms[1]), "Cuisine"); ui::fr = false;
-  CHECK(!ui::pollRequested);  // link unchanged
+  CHECK(!ui::pollRequested);  // heaters unchanged
 }
 TEST(ui_unlinked_room_inert) {
   reset(true, HMode::Comfort, 21);
   addRoom(ui::cfg, "Kitchen"); ui::syncRooms();
   ui::sel = 1;
   char b[16];
-  CHECK_EQ_STR(ui::stateOf(ui::rooms[1]), "NOT LINKED");
+  CHECK_EQ_STR(ui::stateOf(ui::rooms[1]), "NO HEATER");
   CHECK_EQ_STR(ui::dialText(ui::rooms[1], b, sizeof b), "--");
   ui::togglePower(); ui::step(0.5f); ui::preset(HMode::Eco);
   CHECK(sent.empty());
-  ui::allOff();  // only the linked room is commanded
+  ui::allOff();  // only the room with a heater is commanded
   CHECK(sent.size() == 1); CHECK(isCmd(0, "switch", false));
 }
-TEST(ui_heater_goes_to_linked_room) {
+TEST(ui_heater_moved_to_another_room) {  // its state goes with it, no poll needed
   reset(true, HMode::Comfort, 21);
-  addRoom(ui::cfg, "Kitchen");
-  toggleLink(ui::cfg, ui::cfg.rooms[1].id);
-  ui::syncRooms();
-  CHECK(ui::pollRequested);
-  CHECK(ui::linkedIndex() == 1);
-  CHECK(!ui::rooms[0].valid); CHECK(!ui::rooms[1].valid);  // new link waits for the next poll
-  ui::applyHeater(snap(true, HMode::Eco, 17.5f, ui::cmdIssued));
-  CHECK(ui::rooms[1].valid); CHECK(ui::rooms[1].mode == HMode::Eco);
-  CHECK(!ui::rooms[0].valid);
+  addRoom(ui::cfg, "Kitchen"); ui::syncRooms();
+  setDevRoom(ui::cfg, H1, ui::cfg.rooms[1].id); ui::syncRooms();
+  CHECK(!ui::rooms[0].linked); CHECK(ui::rooms[1].linked);
+  CHECK(ui::rooms[1].valid); CHECK(ui::rooms[1].mode == HMode::Comfort);
+  CHECK(!ui::pollRequested);
 }
-TEST(ui_remove_linked_room_while_away) {
+TEST(ui_remove_heater_room_while_away) {
   reset(true, HMode::Comfort, 21);
   addRoom(ui::cfg, "Kitchen"); ui::syncRooms();
   ui::toggleAway();
@@ -274,10 +285,10 @@ TEST(ui_remove_linked_room_while_away) {
   removeRoom(ui::cfg, ui::cfg.rooms[0].id);
   ui::syncRooms();
   CHECK(ui::nrooms == 1); CHECK(ui::sel == 0);
-  CHECK(ui::linkedIndex() == -1);
-  CHECK(!ui::away); CHECK(ui::awayChanged);
+  CHECK(ui::cfg.devs[0].room == 0); CHECK(!ui::rooms[0].linked);
+  CHECK(!ui::away); CHECK(ui::awayChanged);  // no heater left in a room
   CHECK(sent.empty());
-  ui::applyHeater(snap(true, HMode::Comfort, 21, ui::cmdIssued));  // no linked room: ignored
+  applyHeater(snap(true, HMode::Comfort, 21, ui::cmdIssued));  // a heater without room shows nowhere
   CHECK(!ui::rooms[0].valid);
 }
 TEST(ui_selection_kept_by_id) {
@@ -287,6 +298,77 @@ TEST(ui_selection_kept_by_id) {
   removeRoom(ui::cfg, ui::cfg.rooms[1].id);  // remove A
   ui::syncRooms();
   CHECK(ui::sel == 1); CHECK_EQ_STR(ui::roomName(ui::rooms[ui::sel]), "B");
+}
+// Two heaters (Salon1, Salon2) in the living room.
+static void resetTwo(bool on, HMode mode, float target) {
+  reset(on, mode, target);
+  addDevice(ui::cfg, H2, "Radiateur Salon2"); setDevRoom(ui::cfg, H2, 1); ui::syncRooms(); ui::pollRequested = false;
+  setHeater(1, on, mode, target);
+}
+TEST(ui_room_preset_each_heater_in_turn) {  // all of Salon1's commands, then all of Salon2's
+  resetTwo(false, HMode::Eco, 18);
+  ui::preset(HMode::Comfort);
+  CHECK(sent.size() == 6);
+  for (int k = 0; k < 6; k++) CHECK_EQ_STR(sent[k].dev, k < 3 ? H1 : H2);
+  CHECK(isCmd(0, "switch", true)); CHECK(isCmd(1, "mode", "comfor")); CHECK(sent[2].i == 210);
+  CHECK(isCmd(3, "switch", true)); CHECK(isCmd(4, "mode", "comfor")); CHECK(sent[5].i == 210);
+  CHECK(ui::rooms[0].mode == HMode::Comfort); CHECK(ui::heaters[1].s.on);
+}
+TEST(ui_room_dial_and_power_each_heater) {
+  resetTwo(true, HMode::Comfort, 21);
+  ui::step(+0.5f);
+  CHECK(sent.size() == 2); CHECK_EQ_STR(sent[0].dev, H1); CHECK_EQ_STR(sent[1].dev, H2); CHECK(sent[1].i == 215);
+  sent.clear();
+  ui::togglePower();
+  CHECK(sent.size() == 2); CHECK(isCmd(0, "switch", false)); CHECK_EQ_STR(sent[1].dev, H2);
+  CHECK(!ui::rooms[0].on);
+}
+TEST(ui_room_skips_offline_heater) {
+  resetTwo(true, HMode::Comfort, 21);
+  setHeater(0, true, HMode::Comfort, 21, false);  // Salon1 offline
+  CHECK(ui::rooms[0].online);                       // the room shows Salon2
+  ui::preset(HMode::Eco);
+  CHECK(!sent.empty()); for (auto &c : sent) CHECK_EQ_STR(c.dev, H2);
+}
+TEST(ui_room_shows_first_online_heater) {
+  resetTwo(true, HMode::Comfort, 21);
+  setHeater(1, true, HMode::Eco, 17);
+  CHECK(ui::rooms[0].mode == HMode::Comfort);       // Salon1 leads
+  setHeater(0, false, HMode::Comfort, 21, false);
+  CHECK(ui::rooms[0].mode == HMode::Eco); CHECK(ui::rooms[0].target == 17.0f);
+}
+TEST(ui_away_each_heater_restored) {
+  resetTwo(true, HMode::Comfort, 21);
+  setHeater(1, false, HMode::Eco, 17);              // Salon2 off, in Eco at 17
+  ui::toggleAway();
+  CHECK(ui::away);
+  CHECK(ui::heaters[0].s.mode == HMode::Eco); CHECK(ui::heaters[1].s.on); CHECK(ui::heaters[1].s.target == 16.0f);
+  sent.clear();
+  ui::toggleAway();
+  CHECK(!ui::away);
+  CHECK(sent.size() == 3);
+  CHECK_EQ_STR(sent[0].dev, H1); CHECK(isCmd(0, "mode", "comfor"));
+  CHECK_EQ_STR(sent[1].dev, H2); CHECK(sent[1].i == 170); CHECK(isCmd(2, "switch", false));
+}
+TEST(ui_away_memory_roundtrip) {
+  resetTwo(true, HMode::Comfort, 21);
+  setHeater(1, false, HMode::Eco, 17);
+  ui::toggleAway();
+  std::string v = ui::encodeAway();
+  ui::heaters[0].awaySaved = ui::heaters[1].awaySaved = false;
+  ui::decodeAway(v.c_str());
+  CHECK(ui::heaters[0].awaySaved); CHECK(ui::heaters[0].awayOn); CHECK_EQ_STR(ui::heaters[0].awayDp, "comfor");
+  CHECK(!ui::heaters[1].awayOn); CHECK(ui::heaters[1].awayT == 17.0f);
+}
+TEST(ui_apply_devices_by_id_and_name) {
+  resetTwo(true, HMode::Comfort, 21);
+  DevPoll p[1] = {};
+  strcpy(p[0].id, H2); strcpy(p[0].name, "Radiateur Séjour");
+  p[0].s.valid = p[0].s.online = true; p[0].s.on = true; p[0].s.mode = HMode::Eco; p[0].s.target = 18;
+  ui::settingsChanged = false;
+  ui::applyDevices(p, 1);
+  CHECK(ui::heaters[1].s.mode == HMode::Eco); CHECK(ui::heaters[0].s.mode == HMode::Comfort);
+  CHECK_EQ_STR(ui::cfg.devs[1].name, "Radiateur Séjour"); CHECK(ui::settingsChanged);
 }
 TEST(ui_settings_groups_order_and_fit) {  // canvas "Settings": Home, Panel, Connection and system; 46 px rows, no scrolling
   reset(true, HMode::Comfort, 21);
@@ -319,8 +401,10 @@ TEST(ui_settings_devices_row) {
   char b[64]; uint32_t dot;
   ui::cloudStatus = CS_OK;
   CHECK(!ui::settingsValue(ui::S_HEATER, b, sizeof b, dot)); CHECK_EQ_STR(b, "1 heater"); CHECK(dot == ui::C_GREEN);
-  ui::cfg.link = 0;
-  CHECK(ui::settingsValue(ui::S_HEATER, b, sizeof b, dot)); CHECK_EQ_STR(b, "1 heater · no room");
+  addDevice(ui::cfg, H2, "S2"); ui::syncRooms();
+  CHECK(ui::settingsValue(ui::S_HEATER, b, sizeof b, dot)); CHECK_EQ_STR(b, "2 heaters · 1 without room");
+  removeDevice(ui::cfg, H2); removeDevice(ui::cfg, H1); ui::syncRooms();
+  CHECK(ui::settingsValue(ui::S_HEATER, b, sizeof b, dot)); CHECK_EQ_STR(b, "No heater");
   ui::cloudStatus = CS_ERROR;
   CHECK(ui::settingsValue(ui::S_HEATER, b, sizeof b, dot)); CHECK_EQ_STR(b, ui::connText(CS_ERROR)); CHECK(dot == ui::C_ORANGE);
   ui::cloudStatus = CS_NONE;
@@ -393,13 +477,36 @@ TEST(ui_test_button_disabled_without_keys) {
   ui::cloudStatus = CS_OK;
   CHECK(tapHit(ui::A_TEST)); CHECK(ui::testRequested);
 }
-TEST(ui_link_from_heater_screen) {
+TEST(ui_device_page_sets_room_and_removes) {
   reset(true, HMode::Comfort, 21);
   addRoom(ui::cfg, "Kitchen"); ui::syncRooms(); ui::pollRequested = false;
   ui::screen = ui::S_HEATER; ui::settingsChanged = false;
-  CHECK(tapHit(ui::A_LINK, 1));
-  CHECK(ui::cfg.link == ui::cfg.rooms[1].id); CHECK(ui::linkedIndex() == 1);
-  CHECK(ui::pollRequested); CHECK(ui::settingsChanged);
+  CHECK(tapHit(ui::A_DEV_OPEN, 0)); CHECK(ui::screen == ui::S_DEVICE); CHECK(ui::devSel == 0);
+  CHECK(tapHit(ui::A_DEV_ROOM, ui::cfg.rooms[1].id));
+  CHECK(ui::cfg.devs[0].room == ui::cfg.rooms[1].id); CHECK(ui::rooms[1].linked); CHECK(ui::settingsChanged);
+  CHECK(tapHit(ui::A_DEV_ROOM, 0)); CHECK(ui::cfg.devs[0].room == 0); CHECK(!ui::rooms[1].linked);
+  CHECK(tapHit(ui::A_BACK)); CHECK(ui::screen == ui::S_HEATER);
+  CHECK(tapHit(ui::A_DEV_OPEN, 0)); CHECK(tapHit(ui::A_DEV_DEL));
+  CHECK(ui::cfg.nd == 0); CHECK(ui::nheaters == 0); CHECK(ui::screen == ui::S_HEATER);
+}
+TEST(ui_add_heater_flow) {
+  reset(true, HMode::Comfort, 21);
+  ui::screen = ui::S_HEATER; ui::addRequested = false;
+  CHECK(tapHit(ui::A_DEV_ADD)); CHECK(ui::screen == ui::S_ADD); CHECK(ui::addRequested); CHECK(ui::addState == ui::AD_LOADING);
+  CHECK(!hasHit(ui::A_ADD_PICK, 0));
+  Found f[3] = {};
+  strcpy(f[0].id, H1); strcpy(f[0].name, "Radiateur Salon1"); f[0].online = true;
+  strcpy(f[1].id, H2); strcpy(f[1].name, "Radiateur Salon2"); f[1].online = true;
+  strcpy(f[2].id, H3); strcpy(f[2].name, "Radiateur Chambre1");
+  ui::accountList(f, 3);
+  CHECK(!hasHit(ui::A_ADD_PICK, 0));  // already added
+  ui::pollRequested = false; ui::settingsChanged = false;
+  CHECK(tapHit(ui::A_ADD_PICK, 1));
+  CHECK(ui::cfg.nd == 2); CHECK_EQ_STR(ui::cfg.devs[1].name, "Radiateur Salon2"); CHECK(ui::cfg.devs[1].room == 0);
+  CHECK(ui::screen == ui::S_DEVICE); CHECK(ui::devSel == 1); CHECK(ui::pollRequested); CHECK(ui::settingsChanged);
+  CHECK(tapHit(ui::A_BACK)); CHECK(ui::screen == ui::S_HEATER);
+  CHECK(tapHit(ui::A_DEV_ADD)); ui::accountList(nullptr, -1);
+  CHECK(ui::addState == ui::AD_FAILED); CHECK(hasHit(ui::A_DEV_ADD));  // Try again
 }
 TEST(ui_nowifi_opens_wifi_screen) {
   reset(true, HMode::Comfort, 21);
@@ -489,9 +596,9 @@ TEST(ui_heater_reply_chimes) {
   ui::env.now = 5000;
   ui::preset(HMode::Eco);
   ui::soundReq = 0;
-  ui::applyHeater(snap(true, HMode::Comfort, 21, ui::cmdIssued - 1));  // stale: commands still on their way
+  applyHeater(snap(true, HMode::Comfort, 21, ui::cmdIssued - 1));  // stale: commands still on their way
   CHECK(ui::soundReq == 0); CHECK(ui::waitingShown());
-  ui::applyHeater(snap(true, HMode::Eco, 18, ui::cmdIssued));
+  applyHeater(snap(true, HMode::Eco, 18, ui::cmdIssued));
   CHECK(ui::soundReq == ui::SND_CONFIRMED);
   CHECK(!ui::waitingShown());
   CHECK_EQ_STR(ui::dialState(ui::rooms[0]), "ECO");
@@ -502,7 +609,7 @@ TEST(ui_offline_reply_is_silent) {
   ui::togglePower();
   ui::soundReq = 0;
   HeaterState s = snap(true, HMode::Comfort, 21, ui::cmdIssued); s.online = false;  // command dropped, cloud unreachable
-  ui::applyHeater(s);
+  applyHeater(s);
   CHECK(ui::soundReq == 0); CHECK(!ui::waitingShown());
 }
 TEST(ui_dial_ticks_when_finger_stops) {
@@ -662,11 +769,13 @@ int main() {
   RUN(ui_offline_ignores_touch); RUN(ui_power_and_all_off); RUN(ui_listmax_single_room); RUN(ui_state_text);
   RUN(ui_away_restores_programme); RUN(ui_preset_then_plus_uses_preset); RUN(ui_preset_comfort_sends_mode_then_temp); RUN(ui_preset_antifreeze_mode_only);
   RUN(ui_all_comfort_sends_preset); RUN(ui_away_from_eco_restores_target); RUN(ui_hold_while_dragging_dial); RUN(ui_settings_connecting); RUN(ui_dial_shows_off);
-  RUN(ui_rooms_follow_settings); RUN(ui_unlinked_room_inert); RUN(ui_heater_goes_to_linked_room); RUN(ui_remove_linked_room_while_away);
+  RUN(ui_rooms_follow_settings); RUN(ui_unlinked_room_inert); RUN(ui_heater_moved_to_another_room); RUN(ui_remove_heater_room_while_away);
   RUN(ui_selection_kept_by_id);
+  RUN(ui_room_preset_each_heater_in_turn); RUN(ui_room_dial_and_power_each_heater); RUN(ui_room_skips_offline_heater);
+  RUN(ui_room_shows_first_online_heater); RUN(ui_away_each_heater_restored); RUN(ui_away_memory_roundtrip); RUN(ui_apply_devices_by_id_and_name);
   RUN(ui_settings_groups_order_and_fit); RUN(ui_settings_language_subscreen); RUN(ui_settings_devices_row); RUN(ui_settings_wifi_and_lang_values);
   RUN(ui_settings_navigation); RUN(ui_rename_room_via_keyboard); RUN(ui_rooms_add_remove); RUN(ui_presets_screen_bump);
-  RUN(ui_fit_text_ellipsis); RUN(ui_test_button_disabled_without_keys); RUN(ui_link_from_heater_screen); RUN(ui_nowifi_opens_wifi_screen); RUN(ui_wifi_screen_flow); RUN(ui_select_room_marks_settings); RUN(ui_utf8_invalid_stops_at_nul); RUN(ui_wifi_offline_saved_network_pickable); RUN(ui_wifi_scan_failed_notice); RUN(ui_test_result_cleared_on_leave);
+  RUN(ui_fit_text_ellipsis); RUN(ui_test_button_disabled_without_keys); RUN(ui_device_page_sets_room_and_removes); RUN(ui_add_heater_flow); RUN(ui_nowifi_opens_wifi_screen); RUN(ui_wifi_screen_flow); RUN(ui_select_room_marks_settings); RUN(ui_utf8_invalid_stops_at_nul); RUN(ui_wifi_offline_saved_network_pickable); RUN(ui_wifi_scan_failed_notice); RUN(ui_test_result_cleared_on_leave);
   RUN(ui_preset_ticks_and_waits); RUN(ui_heater_reply_chimes); RUN(ui_offline_reply_is_silent); RUN(ui_dial_ticks_when_finger_stops);
   RUN(ui_wait_times_out_silently); RUN(ui_unlinked_room_no_sound);
   RUN(ui_weather_settings_row); RUN(ui_place_search_and_pick); RUN(ui_place_search_notices); RUN(ui_weather_unit_toggle);

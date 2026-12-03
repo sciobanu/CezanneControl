@@ -8,17 +8,21 @@
 #include <string>
 
 const int MAX_ROOMS = 8, NAME_CHARS = 20, NAME_BYTES = 48, SSID_BYTES = 33, PASS_BYTES = 64;
+const int DEV_ID = 24, DEV_NAME = 48, MAX_DEVS = 8;  // Tuya device ids are 22 characters
 
 struct RoomCfg { uint8_t id; char name[NAME_BYTES]; };
+struct DevCfg { char id[DEV_ID]; char name[DEV_NAME]; uint8_t room; };  // a heater; room 0 = none
 enum PresetKind : uint8_t { P_COMFORT, P_ECO, P_AWAY };
 
 struct Settings {
   int n;
   RoomCfg rooms[MAX_ROOMS];
-  uint8_t link;        // id of the room Salon1 drives, 0 = none
+  uint8_t link;        // before Devices: id of the room the one heater drove (read once, see migrateLink)
   int16_t preset[3];   // °C x10, by PresetKind
   char ssid[SSID_BYTES];
   char pass[PASS_BYTES];
+  DevCfg devs[MAX_DEVS];  // added heaters, in Settings order
+  int nd;
 };
 
 // Copies a UTF-8 string into dst (size n) without splitting a multi-byte character.
@@ -73,6 +77,7 @@ inline bool removeRoom(Settings &s, uint8_t id) {
   for (int i = k; i < s.n - 1; i++) s.rooms[i] = s.rooms[i + 1];
   s.n--;
   if (s.link == id) s.link = 0;
+  for (int i = 0; i < s.nd; i++) if (s.devs[i].room == id) s.devs[i].room = 0;
   return true;
 }
 
@@ -85,7 +90,10 @@ inline bool renameRoom(Settings &s, uint8_t id, const char *name) {
 
 // After loading: a link to a room that no longer exists (power cut between NVS writes) is dropped,
 // so a room added later with that id does not inherit the heater.
-inline void settingsSanitize(Settings &s) { if (s.link && roomIndex(s, s.link) < 0) s.link = 0; }
+inline void settingsSanitize(Settings &s) {
+  if (s.link && roomIndex(s, s.link) < 0) s.link = 0;
+  for (int i = 0; i < s.nd; i++) if (s.devs[i].room && roomIndex(s, s.devs[i].room) < 0) s.devs[i].room = 0;
+}
 
 inline void toggleLink(Settings &s, uint8_t id) { s.link = s.link == id ? 0 : id; }
 
@@ -150,4 +158,82 @@ inline const char *roomLabel(const char *name, bool fr) {
                                        {"Office", "Bureau"}, {"Kitchen", "Cuisine"}, {"Bathroom", "Salle de bain"}};
   if (fr) for (auto &m : MAP) if (!strcmp(name, m[0])) return m[1];
   return name;
+}
+
+// ---------------- heaters (Settings › Devices) ----------------
+inline int devIndex(const Settings &s, const char *id) {
+  for (int i = 0; i < s.nd; i++) if (!strcmp(s.devs[i].id, id)) return i;
+  return -1;
+}
+inline bool addDevice(Settings &s, const char *id, const char *name) {
+  if (!id || !*id || strlen(id) >= (size_t)DEV_ID || s.nd >= MAX_DEVS || devIndex(s, id) >= 0) return false;
+  DevCfg &d = s.devs[s.nd++];
+  memset(&d, 0, sizeof d);
+  memcpy(d.id, id, strlen(id));
+  copyUtf8(d.name, name ? name : "", DEV_NAME);
+  return true;
+}
+inline bool removeDevice(Settings &s, const char *id) {
+  int k = devIndex(s, id);
+  if (k < 0) return false;
+  for (int i = k; i < s.nd - 1; i++) s.devs[i] = s.devs[i + 1];
+  s.nd--;
+  return true;
+}
+inline void setDevRoom(Settings &s, const char *id, uint8_t room) {
+  int k = devIndex(s, id);
+  if (k >= 0 && (room == 0 || roomIndex(s, room) >= 0)) s.devs[k].room = room;
+}
+inline int heatersIn(const Settings &s, uint8_t room) {
+  int n = 0;
+  for (int i = 0; i < s.nd; i++) if (room && s.devs[i].room == room) n++;
+  return n;
+}
+
+// NVS "devs" value: one "room|id|name" per line ("" = no heater).
+inline std::string encodeDevices(const Settings &s) {
+  std::string v;
+  for (int i = 0; i < s.nd; i++) {
+    if (i) v += '\n';
+    v += std::to_string(s.devs[i].room) + "|" + s.devs[i].id + "|" + s.devs[i].name;
+  }
+  return v;
+}
+// Parses an encodeDevices value; anything malformed leaves s untouched and returns false.
+inline bool decodeDevices(Settings &s, const char *v) {
+  if (!v) return false;
+  DevCfg tmp[MAX_DEVS];
+  int n = 0;
+  for (const char *p = v; *p;) {
+    if (n == MAX_DEVS) return false;
+    const char *eol = strchr(p, '\n');
+    std::string line(p, eol ? (size_t)(eol - p) : strlen(p));
+    size_t a = line.find('|'), b = a == std::string::npos ? a : line.find('|', a + 1);
+    if (b == std::string::npos || a == 0 || b == a + 1 || b - a - 1 >= (size_t)DEV_ID) return false;
+    int room = 0;
+    for (size_t k = 0; k < a; k++) {
+      if (line[k] < '0' || line[k] > '9') return false;
+      room = room * 10 + (line[k] - '0');
+      if (room > 255) return false;
+    }
+    DevCfg &d = tmp[n];
+    memset(&d, 0, sizeof d);
+    d.room = (uint8_t)room;
+    memcpy(d.id, line.data() + a + 1, b - a - 1);
+    for (int i = 0; i < n; i++) if (!strcmp(tmp[i].id, d.id)) return false;
+    copyUtf8(d.name, line.c_str() + b + 1, DEV_NAME);
+    n++;
+    if (!eol) break;
+    p = eol + 1;
+  }
+  s.nd = n;
+  memcpy(s.devs, tmp, sizeof(DevCfg) * n);
+  return true;
+}
+
+// First start with Devices: the heater built in before (seedId) becomes the first device, in the room the
+// old "link" pointed to. Does nothing once a heater list exists.
+inline void migrateLink(Settings &s, const char *seedId) {
+  if (s.nd || !seedId || !*seedId) return;
+  if (addDevice(s, seedId, "")) s.devs[0].room = s.link && roomIndex(s, s.link) >= 0 ? s.link : 0;
 }

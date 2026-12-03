@@ -2,6 +2,65 @@
 #include "check.h"
 #include "heater.h"
 
+#include <fstream>
+#include <sstream>
+static std::string fixture(const char *name) {
+  std::ifstream f(std::string(FIXTURES) + name);
+  std::stringstream ss; ss << f.rdbuf();
+  return ss.str();
+}
+static const char *S1 = "devfake00xxxxxxxxxxxxx", *S2 = "devfake01xxxxxxxxxxxxx", *C1 = "devfake02xxxxxxxxxxxxx";
+TEST(heater_devices_path) {
+  const char *ids[] = {S1, S2};
+  CHECK_EQ_STR(devicesPath(ids, 2), "/v1.0/devices?device_ids=devfake00xxxxxxxxxxxxx,devfake01xxxxxxxxxxxxx");
+}
+TEST(heater_parse_devices_by_id) {  // one batch answer -> each listed heater, matched by id
+  std::string j = fixture("tuya_devices.json");
+  DevPoll l[3] = {};
+  strcpy(l[0].id, S2); strcpy(l[1].id, S1); strcpy(l[2].id, "notonaccount000000000x");
+  char uid[32] = "";
+  CHECK(parseDevices(j.c_str(), l, 3, uid, sizeof uid) == 2);
+  CHECK_EQ_STR(uid, "eu0000000000fakeuid");
+  CHECK_EQ_STR(l[0].name, "Radiateur Salon2"); CHECK(l[0].s.valid); CHECK(l[0].s.online); CHECK(l[0].s.on);
+  CHECK(l[0].s.mode == HMode::AntiFreeze); CHECK(l[0].s.target == 7.0f); CHECK_EQ_STR(l[0].s.modeDp, "antifreezing");
+  CHECK_EQ_STR(l[1].name, "Radiateur Salon1"); CHECK(l[1].s.valid);
+  CHECK(!l[2].s.valid); CHECK_EQ_STR(l[2].name, "");
+}
+TEST(heater_parse_devices_failure) {
+  DevPoll l[1] = {}; strcpy(l[0].id, S1); char uid[32] = "";
+  CHECK(parseDevices("{\"success\":false,\"code\":1010}", l, 1, uid, sizeof uid) == -1);
+  CHECK(parseDevices("<html>", l, 1, uid, sizeof uid) == -1);
+  CHECK(!l[0].s.valid);
+}
+TEST(heater_account_heaters) {  // Add heater: the account's heaters (category qn) with name and online
+  std::string j = fixture("tuya_account.json");
+  Found f[8];
+  CHECK(parseAccountHeaters(j.c_str(), f, 8) == 3);
+  CHECK_EQ_STR(f[0].id, S1); CHECK_EQ_STR(f[0].name, "Radiateur Salon1"); CHECK(f[0].online);
+  CHECK_EQ_STR(f[2].id, C1); CHECK_EQ_STR(f[2].name, "Radiateur Chambre1");
+  CHECK(parseAccountHeaters(j.c_str(), f, 2) == 2);
+  CHECK(parseAccountHeaters("{\"success\":true,\"result\":[{\"id\":\"x\",\"name\":\"Lamp\",\"category\":\"dj\"}]}", f, 8) == 0);
+  CHECK(parseAccountHeaters("{\"success\":false}", f, 8) == -1);
+}
+TEST(heater_queue_temp_per_heater) {  // a room drag sends one temp_set per heater, each merged with its own
+  CmdQueue q; Cmd c;
+  Cmd a = forDev(cmdInt("temp_set", 200), S1); a.id = 1; q.push(a, 0);
+  Cmd b = forDev(cmdInt("temp_set", 200), S2); b.id = 2; q.push(b, 0);
+  Cmd a2 = forDev(cmdInt("temp_set", 210), S1); a2.id = 3; q.push(a2, 0);
+  CHECK(q.n == 2);
+  CHECK(q.pop(10000, c)); CHECK_EQ_STR(c.dev, S2); CHECK(c.i == 200);
+  CHECK(q.pop(10000, c)); CHECK_EQ_STR(c.dev, S1); CHECK(c.i == 210);
+}
+TEST(heater_queue_room_of_heaters_fits) {  // Away on 8 heaters: switch + mode + temp each
+  CmdQueue q;
+  char id[8][DEV_ID];
+  for (int k = 0; k < 8; k++) {
+    snprintf(id[k], DEV_ID, "dev%02d", k);
+    q.push(forDev(cmdBool("switch", true), id[k]), 0); q.push(forDev(cmdStr("mode", "eco"), id[k]), 0);
+    q.push(forDev(cmdInt("temp_set", 160), id[k]), 0);
+  }
+  CHECK(q.n == 24);
+}
 TEST(heater_parse_ok) {
   HeaterState s;
   CHECK(parseDevice("{\"success\":true,\"result\":{\"online\":true,\"local_key\":\"x\",\"status\":["
@@ -113,5 +172,7 @@ int main() {
   RUN(heater_tempdp); RUN(heater_poll); RUN(heater_body); RUN(heater_debounce_collapses); RUN(heater_fifo);
   RUN(heater_debounce_held_while_dragging); RUN(heater_debounce_now_before_push); RUN(heater_clear_returns_last_id);
   RUN(heater_fail_backoff); RUN(heater_touch_wakes_poll); RUN(heater_time_wait); RUN(heater_raw_mode_kept);
+  RUN(heater_devices_path); RUN(heater_parse_devices_by_id); RUN(heater_parse_devices_failure); RUN(heater_account_heaters);
+  RUN(heater_queue_temp_per_heater); RUN(heater_queue_room_of_heaters_fits);
   return REPORT("test_heater");
 }

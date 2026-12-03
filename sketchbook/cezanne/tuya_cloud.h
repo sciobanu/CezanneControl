@@ -1,5 +1,5 @@
-// Tuya cloud link for Radiateur Salon1 (board only). A FreeRTOS task on core 0 sends queued panel
-// commands and polls the heater (adaptive: 15 s while the panel is in use, 3 min otherwise), so the
+// Tuya cloud link for the added heaters (board only). A FreeRTOS task on core 0 sends queued panel
+// commands, each to its heater, and polls every added heater in one call (adaptive: 15 s while the panel is in use, 3 min otherwise), so the
 // touchscreen loop on core 1 never waits on HTTPS. Never logs the secret, the token or response bodies
 // (the device response carries local_key and location). Keep Core Debug Level at Info or lower:
 // at Debug/Verbose HTTPClient prints request headers (access_token, sign) to serial.
@@ -15,11 +15,15 @@
 
 namespace cloud {
 const char *HOST = "https://openapi.tuyaeu.com";
-const char *DEVICE = TUYA_DEVICE_ID;  // the one heater commanded (tuya_secrets.h)
+const char *SEED = TUYA_DEVICE_ID;  // anchors the Tuya account while no heater is added (tuya_secrets.h)
 
 SemaphoreHandle_t mtx = nullptr;
 CmdQueue queue;                 // guarded by mtx
-HeaterState snap; bool snapNew = false;  // guarded by mtx
+char ids[MAX_DEVS][DEV_ID]; int nids = 0;            // the added heaters, guarded by mtx
+DevPoll snap[MAX_DEVS]; int nsnap = 0; bool snapNew = false;  // guarded by mtx
+Found list[MAX_DEVS * 2]; int nlist = 0; bool listNew = false;  // Add heater answer, guarded by mtx
+volatile bool listNow = false;       // Add heater: read the account's heaters
+char uid[40] = "";                   // the account, from the poll answer (task only)
 volatile uint32_t touchAt = 0;
 volatile bool hold = false;  // finger on the dial / ±
 volatile CloudStatus status = CS_NONE;  // CS_STARTING once configured
@@ -94,31 +98,56 @@ bool fetchToken() {
   return !token.empty();
 }
 
-void publish(const HeaterState &s) {
+void publish(const DevPoll *p, int n) {
   xSemaphoreTake(mtx, portMAX_DELAY);
-  snap = s; snapNew = true;
+  memcpy(snap, p, sizeof(DevPoll) * n); nsnap = n; snapNew = true;
   xSemaphoreGive(mtx);
 }
 
 void dropTokenIfInvalid(int code) { if (code == 1010 || code == 1011) token.clear(); }
 
-bool poll(uint32_t cmdDone, HeaterState &out) {
+// Every added heater in one call (only the seed heater, for the account uid, while none is added).
+// out[] keeps ids; a heater missing from the answer stays valid = false.
+bool poll(uint32_t cmdDone, DevPoll *out, int &n) {
+  const char *p[MAX_DEVS];
+  xSemaphoreTake(mtx, portMAX_DELAY);
+  n = nids;
+  for (int k = 0; k < n; k++) { memset(&out[k], 0, sizeof out[k]); copyStr(out[k].id, ids[k], DEV_ID); }
+  xSemaphoreGive(mtx);
+  for (int k = 0; k < n; k++) p[k] = out[k].id;
+  if (!n) p[0] = SEED;
   String body;
-  int http = request("GET", std::string("/v1.0/devices/") + DEVICE, "", true, body);
-  HeaterState s;
-  bool ok = http == 200 && parseDevice(body.c_str(), s);
-  int code = ok ? 0 : tuyaCode(body);
-  logCall("GET /v1.0/devices/{id}", http, code);
+  int http = request("GET", devicesPath(p, n ? n : 1), "", true, body);
+  int found = http == 200 ? parseDevices(body.c_str(), out, n, uid, sizeof uid) : -1;
+  int code = found >= 0 ? 0 : tuyaCode(body);
+  logCall("GET /v1.0/devices?device_ids", http, code);
   dropTokenIfInvalid(code);
-  if (!ok) return false;
-  s.cmdDone = cmdDone;
-  out = s;
+  if (found < 0) return false;
+  for (int k = 0; k < n; k++) out[k].s.cmdDone = cmdDone;
   return true;
+}
+
+// Add heater: the account's heaters (category qn); nlist -1 when they could not be read.
+void readAccount() {
+  int n = -1;
+  Found f[MAX_DEVS * 2];
+  if (uid[0]) {
+    String body;
+    int http = request("GET", std::string("/v1.0/users/") + uid + "/devices", "", true, body);
+    n = http == 200 ? parseAccountHeaters(body.c_str(), f, MAX_DEVS * 2) : -1;
+    int code = n >= 0 ? 0 : tuyaCode(body);
+    logCall("GET /v1.0/users/{uid}/devices", http, code);
+    dropTokenIfInvalid(code);
+  }
+  xSemaphoreTake(mtx, portMAX_DELAY);
+  if (n > 0) memcpy(list, f, sizeof(Found) * n);
+  nlist = n; listNew = true;
+  xSemaphoreGive(mtx);
 }
 
 bool send(const Cmd &c) {
   String body;
-  int http = request("POST", std::string("/v1.0/iot-03/devices/") + DEVICE + "/commands", commandBody(c), true, body);
+  int http = request("POST", std::string("/v1.0/iot-03/devices/") + c.dev + "/commands", commandBody(c), true, body);
   bool success = false;
   int code = http == 200 ? tuyaCode(body, &success) : -1;
   char what[48];
@@ -129,26 +158,27 @@ bool send(const Cmd &c) {
 }
 
 // Cloud unreachable: report OFFLINE and drop queued commands so they can't fire much later.
-void markOffline(const HeaterState &last, uint32_t &done) {
+void markOffline(DevPoll *last, int n, uint32_t &done) {
   xSemaphoreTake(mtx, portMAX_DELAY);
   uint32_t dropped = queue.clear();
   xSemaphoreGive(mtx);
   if (dropped > done) { done = dropped; Serial.println("[tuya] offline: queued commands dropped"); }
-  HeaterState s = last; s.valid = true; s.online = false; s.cmdDone = done;
-  publish(s);
+  for (int k = 0; k < n; k++) { last[k].s.valid = true; last[k].s.online = false; last[k].s.cmdDone = done; }
+  publish(last, n);
 }
 
 void taskFn(void *) {
   uint32_t pollAt = 0, done = 0, wifiUpAt = 0, seenTouch = touchAt;
   int fails = 0;
   bool wifiWasUp = false, timeLate = false;
-  HeaterState last;
+  static DevPoll last[MAX_DEVS], got[MAX_DEVS];
+  int nlast = 0;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(50));
     if (WiFi.status() != WL_CONNECTED) { wifiWasUp = false; continue; }  // the No Wi-Fi screen covers this
     if (!wifiWasUp) { wifiWasUp = true; wifiUpAt = millis(); }
     if (time(nullptr) < 1700000000) {  // signing needs real time: no NTP usually means no internet
-      if (!timeLate && timeWaitExpired(wifiUpAt, millis())) { timeLate = true; status = CS_ERROR; markOffline(last, done); }
+      if (!timeLate && timeWaitExpired(wifiUpAt, millis())) { timeLate = true; status = CS_ERROR; markOffline(last, nlast, done); }
       continue;
     }
     timeLate = false;
@@ -156,7 +186,7 @@ void taskFn(void *) {
       if (!fetchToken()) {
         notePoll(false);
         status = CS_ERROR;
-        if (++fails >= OFFLINE_AFTER_FAILS) markOffline(last, done);
+        if (++fails >= OFFLINE_AFTER_FAILS) markOffline(last, nlast, done);
         vTaskDelay(pdMS_TO_TICKS(failBackoff(fails)));
         continue;
       }
@@ -176,16 +206,21 @@ void taskFn(void *) {
       pollAt = millis() + POLL_AFTER_CMD_MS;
       continue;
     }
+    if (listNow) {  // needs the account uid from a poll answer; a failing cloud answers "failed" at once
+      if (uid[0] || fails) { listNow = false; readAccount(); continue; }
+      pollAt = millis();
+    }
     if ((int32_t)(millis() - pollAt) < 0) continue;
-    HeaterState s;
-    bool ok = poll(done, s);
+    int n = 0;
+    bool ok = poll(done, got, n);
     notePoll(ok);
     if (ok) {
-      fails = 0; status = CS_OK; last = s; publish(s);
+      fails = 0; status = CS_OK;
+      memcpy(last, got, sizeof(DevPoll) * n); nlast = n; publish(got, n);
       pollAt = millis() + pollInterval(millis(), touchAt);
     } else {
       status = CS_ERROR;
-      if (++fails >= OFFLINE_AFTER_FAILS) markOffline(last, done);
+      if (++fails >= OFFLINE_AFTER_FAILS) markOffline(last, nlast, done);
       pollAt = millis() + (fails < OFFLINE_AFTER_FAILS ? failBackoff(fails) : pollInterval(millis(), touchAt));
     }
   }
@@ -208,11 +243,37 @@ void cloudSubmit(const Cmd &c) {
   cloud::queue.push(c, millis());
   xSemaphoreGive(cloud::mtx);
 }
-bool cloudTake(HeaterState &out) {
+// The added heaters to poll and command (call at start and after each Settings change).
+void cloudSetDevices(const Settings &s) {
+  if (!cloud::mtx) return;
+  xSemaphoreTake(cloud::mtx, portMAX_DELAY);
+  cloud::nids = s.nd;
+  for (int k = 0; k < s.nd; k++) copyStr(cloud::ids[k], s.devs[k].id, DEV_ID);
+  xSemaphoreGive(cloud::mtx);
+}
+// Latest heater states; n = how many. False when nothing new.
+bool cloudTake(DevPoll *out, int &n) {
   if (!cloud::mtx) return false;
   xSemaphoreTake(cloud::mtx, portMAX_DELAY);
   bool fresh = cloud::snapNew;
-  if (fresh) { out = cloud::snap; cloud::snapNew = false; }
+  if (fresh) { n = cloud::nsnap; memcpy(out, cloud::snap, sizeof(DevPoll) * n); cloud::snapNew = false; }
+  xSemaphoreGive(cloud::mtx);
+  return fresh;
+}
+bool cloudListNow() {  // false when the cloud is not set up
+  if (!cloud::mtx) return false;
+  xSemaphoreTake(cloud::mtx, portMAX_DELAY);
+  cloud::listNew = false;
+  xSemaphoreGive(cloud::mtx);
+  cloud::listNow = true;
+  return true;
+}
+// The account's heaters for Add heater; n -1 when they could not be read. False while none arrived.
+bool cloudTakeList(Found *out, int &n) {
+  if (!cloud::mtx) return false;
+  xSemaphoreTake(cloud::mtx, portMAX_DELAY);
+  bool fresh = cloud::listNew;
+  if (fresh) { n = cloud::nlist; if (n > 0) memcpy(out, cloud::list, sizeof(Found) * n); cloud::listNew = false; }
   xSemaphoreGive(cloud::mtx);
   return fresh;
 }

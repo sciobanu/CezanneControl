@@ -11,7 +11,9 @@ Waveshare ESP32-S3-Touch-LCD-4B (480×480 IPS, capacitive touch).
   English / French, anti-aliased shapes and Ubuntu font glyphs rendered from a generated atlas
 - Real heater control through the Tuya Cloud OpenAPI: on/off, Comfort / Eco / Anti-freeze
   presets (the heater remembers a temperature for each mode), dial and ± target in 0.5 °C steps
-- Away mode: switches to Eco and restores the previous state; survives reboots; any manual change cancels it
+- Several heaters per room: a room command goes to each of its heaters, one after another
+- Away mode: switches every heater in a room to Eco and restores each one's previous state; survives
+  reboots; any manual change cancels it
 - Changes made in the Smart Life app or on the heater show up on the panel
 - Adaptive polling (15 s while in use, 3 min idle) to stay inside the free Tuya trial quota
   (30,000 API calls/month)
@@ -30,8 +32,10 @@ groups (Home, Panel, Connection and system); each row shows its current value, a
 down, Tuya cloud unreachable, heater in no room) show in orange.
 - **Rooms**: up to 8 rooms; rename them with the on-screen keyboard (accents included), add or
   remove them. Default room names are shown translated in French.
-- **Devices**: Tuya cloud status with a Test button, and which room the heater
-  (Radiateur Salon1) is linked to. Unlinked rooms show NOT LINKED and send nothing.
+- **Devices**: Tuya cloud status with a Test button and the added heaters (up to 8). **Add heater**
+  lists the heaters on the Tuya account; open a heater to choose its room or remove it. A room can
+  have several heaters; it shows its first online heater. Rooms without a heater show NO HEATER and
+  send nothing.
 - **Preset temperatures**: Comfort (5–29 °C), Eco and Away (5–25.5 °C); Anti-freeze is fixed at 7 °C
   by the heater. Choosing a preset sends the mode, then the preset temperature; Away uses Eco.
 - **Language**: English or French.
@@ -80,8 +84,8 @@ flowchart LR
   480×480 RGB565 canvas in PSRAM and flushes it to the panel. It also runs the Wi-Fi join, NTP
   (Europe/Paris), the NVS saves and the hand-over to the two network tasks.
 - **`tuya` task (core 0)**: the only code that talks to the heater. It sends queued commands and
-  polls Radiateur Salon1: every 15 s while the panel is in use, every 3 min otherwise, and right
-  after a command so the screen shows the heater's real state.
+  polls every added heater in one call: every 15 s while the panel is in use, every 3 min otherwise,
+  and right after a command so the screen shows the heaters' real state.
 - **`wx` task (core 0)**: place search, forecast and air quality. It refreshes every 30 min, retries
   3 min after a failure and starts only once Wi-Fi is up and the clock is set.
 - **`sound` task (core 1)**: plays the queued sounds through I2S to the ES8311 codec.

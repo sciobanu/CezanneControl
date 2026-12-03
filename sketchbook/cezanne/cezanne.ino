@@ -1,7 +1,7 @@
 // Cezanne Control for the Waveshare ESP32-S3-Touch-LCD-4B (480x480).
 // Port of the Claude design canvas: Main, Settings and No Wi-Fi screens, English / French.
 // The UI lives in ui.h (hardware independent); this file wires display, touch, Wi-Fi, NTP and storage.
-// Living room = Radiateur Salon1 through the Tuya cloud (tuya_cloud.h); CLOUD_READ_ONLY blocks commands.
+// Rooms drive the heaters added in Settings › Devices through the Tuya cloud (tuya_cloud.h); CLOUD_READ_ONLY blocks commands.
 #include <Arduino.h>
 #include <Wire.h>
 #include <WiFi.h>
@@ -60,11 +60,29 @@ void wifiStart() { wifiJoin(ui::cfg.ssid, ui::cfg.pass); }
 // ---------------- settings in NVS ("cezanne") ----------------
 const char *const PRESET_KEYS[3] = {"pCom", "pEco", "pAway"};
 
+// Away memory per heater ("awDev"); before Devices it was one heater's awOn / awDp / awT.
+void loadAway() {
+  ui::away = prefs.getBool("away", false);
+  if (prefs.isKey("awDev")) { ui::decodeAway(prefs.getString("awDev", "").c_str()); return; }
+  int k = devIndex(ui::cfg, TUYA_DEVICE_ID);
+  if (!prefs.isKey("awDp") || k < 0 || k >= ui::nheaters) return;
+  ui::Heater &h = ui::heaters[k];
+  h.awaySaved = ui::away; h.awayOn = prefs.getBool("awOn", false);
+  copyStr(h.awayDp, prefs.getString("awDp", "").c_str(), sizeof h.awayDp);
+  h.awayT = prefs.getFloat("awT", 0);
+  prefs.putString("awDev", ui::encodeAway().c_str());
+  prefs.remove("awOn"); prefs.remove("awDp"); prefs.remove("awT");
+}
+
 void loadSettings() {
   settingsDefaults(ui::cfg, WIFI_SSID, WIFI_PASSWORD);
   decodeRooms(ui::cfg, prefs.getString("rooms", "").c_str());  // absent or malformed: the default room
   if (prefs.isKey("link")) ui::cfg.link = prefs.getUChar("link", 1);
+  bool migrate = !prefs.isKey("devs");  // first start with Devices: the built-in heater, in its old room
+  if (migrate) migrateLink(ui::cfg, TUYA_DEVICE_ID);
+  else decodeDevices(ui::cfg, prefs.getString("devs", "").c_str());
   settingsSanitize(ui::cfg);
+  if (migrate) prefs.putString("devs", encodeDevices(ui::cfg).c_str());
   for (int k = 0; k < 3; k++) {
     ui::cfg.preset[k] = prefs.getShort(PRESET_KEYS[k], ui::cfg.preset[k]);
     bumpPreset(ui::cfg, (PresetKind)k, 0);  // clamp
@@ -73,8 +91,8 @@ void loadSettings() {
     copyUtf8(ui::cfg.ssid, prefs.getString("wSsid", "").c_str(), SSID_BYTES);
     copyUtf8(ui::cfg.pass, prefs.getString("wPass", "").c_str(), PASS_BYTES);
   }
-  ui::awayT = prefs.getFloat("awT", 0);
   ui::syncRooms();
+  loadAway();
   uint8_t selId = prefs.getUChar("selId", 0);
   for (int i = 0; i < ui::nrooms; i++) if (ui::rooms[i].id == selId) ui::sel = i;
   ui::pollRequested = false;
@@ -83,7 +101,7 @@ void loadSettings() {
 
 void saveSettings() {
   prefs.putString("rooms", encodeRooms(ui::cfg).c_str());
-  prefs.putUChar("link", ui::cfg.link);
+  prefs.putString("devs", encodeDevices(ui::cfg).c_str());
   for (int k = 0; k < 3; k++) prefs.putShort(PRESET_KEYS[k], ui::cfg.preset[k]);
   prefs.putUChar("selId", ui::rooms[ui::sel].id);
 }
@@ -94,8 +112,8 @@ void saveWifi() {
 }
 
 void saveAway() {
-  prefs.putBool("away", ui::away); prefs.putBool("awOn", ui::awayOn); prefs.putString("awDp", ui::awayDp);
-  prefs.putFloat("awT", ui::awayT);
+  prefs.putBool("away", ui::away);
+  prefs.putString("awDev", ui::encodeAway().c_str());
 }
 
 // Weather place (Settings › Weather) and unit: name, region, country and coordinates from Open-Meteo.
@@ -240,9 +258,6 @@ void setup() {
 
   prefs.begin("cezanne", false);
   ui::fr = prefs.getString("lang", "en") == "fr";
-  ui::away = prefs.getBool("away", false);
-  ui::awayOn = prefs.getBool("awOn", false);
-  strncpy(ui::awayDp, prefs.getString("awDp", "").c_str(), sizeof ui::awayDp - 1);
   loadSettings();
 
   WiFi.mode(WIFI_STA);
@@ -253,6 +268,7 @@ void setup() {
   ui::env.ssid = ui::cfg.ssid;
   ui::onCommand = cloudSubmit;
   cloudBegin(CLOUD_READ_ONLY);
+  cloudSetDevices(ui::cfg);
   wxBegin();
   loadWeather();
   Serial.println("Cezanne Control ready");
@@ -306,11 +322,11 @@ void loop() {
 
   if (ui::langChanged) { ui::langChanged = false; prefs.putString("lang", ui::fr ? "fr" : "en"); }
   if (ui::awayChanged) { ui::awayChanged = false; saveAway(); }
-  if (ui::settingsChanged) { ui::settingsChanged = false; saveSettings(); }
+  if (ui::settingsChanged) { ui::settingsChanged = false; saveSettings(); cloudSetDevices(ui::cfg); }
   wifiScreen(now);
   weatherLink(now);
 
-  // Heater connection: Test button and polls after the link moved
+  // Devices: Test button and a poll after a heater was added
   static uint32_t testSince = 0;
   if (ui::testRequested) {
     ui::testRequested = false; testSince = now; ui::env.test = ui::T_RUNNING; ui::dirty = true;
@@ -322,9 +338,14 @@ void loop() {
   }
   if (ui::pollRequested) { ui::pollRequested = false; cloudPollNow(); }
 
-  // heater link
-  HeaterState hs;
-  if (cloudTake(hs)) ui::applyHeater(hs);
+  // heaters: states from the cloud, and the account's heaters for Add heater
+  static DevPoll dp[MAX_DEVS];
+  int ndp = 0;
+  if (cloudTake(dp, ndp)) ui::applyDevices(dp, ndp);
+  if (ui::addRequested) { ui::addRequested = false; if (!cloudListNow()) ui::accountList(nullptr, -1); }
+  static Found found[MAX_DEVS * 2];
+  int nf = 0;
+  if (cloudTakeList(found, nf)) ui::accountList(found, nf);
   CloudStatus cs = cloudState();
   if (cs != ui::cloudStatus) { ui::cloudStatus = cs; ui::dirty = true; }
   cloudTouch(ui::lastTouch, ui::holdTemp);

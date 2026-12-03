@@ -89,9 +89,59 @@ TEST(settings_sanitize_drops_dangling_link) {
   CHECK(s.link == 0);
   s.link = 2; settingsSanitize(s); CHECK(s.link == 2);
 }
+static const char *A = "devfake00xxxxxxxxxxxxx", *B = "devfake01xxxxxxxxxxxxx";
+TEST(devices_add_remove) {
+  Settings s = fresh();
+  CHECK(s.nd == 0);
+  CHECK(addDevice(s, A, "Radiateur Salon1")); CHECK(!addDevice(s, A, "again")); CHECK(!addDevice(s, "", "x"));
+  CHECK(addDevice(s, B, "Radiateur Salon2"));
+  CHECK(s.nd == 2); CHECK(s.devs[0].room == 0); CHECK(devIndex(s, B) == 1);
+  CHECK(removeDevice(s, A)); CHECK(s.nd == 1); CHECK_EQ_STR(s.devs[0].id, B); CHECK(!removeDevice(s, A));
+  char id[DEV_ID];
+  for (int k = 0; k < MAX_DEVS; k++) { snprintf(id, sizeof id, "d%02d", k); addDevice(s, id, "h"); }
+  CHECK(s.nd == MAX_DEVS);
+}
+TEST(devices_rooms) {
+  Settings s = fresh();
+  addRoom(s, "Kitchen");
+  addDevice(s, A, "S1"); addDevice(s, B, "S2");
+  setDevRoom(s, A, 1); setDevRoom(s, B, 1);
+  CHECK(heatersIn(s, 1) == 2); CHECK(heatersIn(s, 2) == 0);
+  setDevRoom(s, B, 2); CHECK(heatersIn(s, 1) == 1); CHECK(heatersIn(s, 2) == 1);
+  setDevRoom(s, B, 9); CHECK(s.devs[1].room == 2);  // no such room: unchanged
+  removeRoom(s, 2); CHECK(s.devs[1].room == 0);     // its heater keeps existing, without room
+}
+TEST(devices_roundtrip) {
+  Settings s = fresh();
+  addDevice(s, A, "Radiateur Salon1"); addDevice(s, B, "Radiateur Séjour | 2");
+  setDevRoom(s, A, 1);
+  std::string v = encodeDevices(s);
+  Settings t = fresh();
+  CHECK(decodeDevices(t, v.c_str()));
+  CHECK(t.nd == 2); CHECK_EQ_STR(t.devs[0].id, A); CHECK(t.devs[0].room == 1);
+  CHECK_EQ_STR(t.devs[1].name, "Radiateur Séjour | 2"); CHECK(t.devs[1].room == 0);
+  CHECK(decodeDevices(t, "")); CHECK(t.nd == 0);  // every heater removed
+}
+TEST(devices_decode_garbage_keeps) {
+  const char *bad[] = {"x", "1|", "300|abc|n", "1||n", "1|a|n\n1|a|m"};
+  for (const char *v : bad) {
+    Settings s = fresh(); addDevice(s, A, "S1");
+    CHECK(!decodeDevices(s, v)); CHECK(s.nd == 1);
+  }
+}
+TEST(devices_sanitize_and_migrate) {
+  Settings s = fresh();
+  addDevice(s, A, "S1"); s.devs[0].room = 7;  // room gone before a power cut
+  settingsSanitize(s); CHECK(s.devs[0].room == 0);
+  Settings m = fresh();                      // before Devices: one built-in heater linked to room 1
+  migrateLink(m, A); CHECK(m.nd == 1); CHECK_EQ_STR(m.devs[0].id, A); CHECK(m.devs[0].room == 1);
+  migrateLink(m, B); CHECK(m.nd == 1);       // only once
+  Settings u = fresh(); u.link = 0; migrateLink(u, A); CHECK(u.nd == 1); CHECK(u.devs[0].room == 0);
+}
 int main() {
   RUN(settings_defaults); RUN(settings_add_remove_limits); RUN(settings_ids_stable); RUN(settings_remove_linked_unlinks);
   RUN(settings_rename_rejects_blank); RUN(settings_toggle_link); RUN(settings_preset_clamp); RUN(settings_rooms_roundtrip);
   RUN(settings_decode_garbage_keeps_defaults); RUN(settings_room_label); RUN(settings_sanitize_drops_dangling_link);
+  RUN(devices_add_remove); RUN(devices_rooms); RUN(devices_roundtrip); RUN(devices_decode_garbage_keeps); RUN(devices_sanitize_and_migrate);
   return REPORT("test_settings");
 }

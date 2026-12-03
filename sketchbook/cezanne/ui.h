@@ -31,7 +31,8 @@ const uint32_t C_WHITE = 0xffffff, C_GREEN = 0x22c55e, C_CONTROL = 0xc4c4cc;
 // sensor: a room temperature source is configured. Without one, "Now" is hidden (the Tuya heaters
 // report no room temperature) and the card shows the target.
 // targetKnown: false after a mode change until the heater reports that mode's stored target.
-// linked: Radiateur Salon1 drives this room (at most one room); other rooms have no heater.
+// linked: at least one heater (Settings › Devices) is in this room; a room without heater sends nothing.
+// The room shows its lead heater: the first online one in Settings order, else the first (deriveRoom).
 struct Room {
   uint8_t id; bool linked; float target; bool on; HMode mode; bool online, valid, sensor; float current;
   bool targetKnown; char modeDp[14];
@@ -41,15 +42,16 @@ bool settingsChanged = false; // platform persists cfg when set
 bool pollRequested = false;   // the link moved: platform asks the cloud for an immediate poll
 Room rooms[MAX_ROOMS];
 int nrooms = 0;
+// State of each heater of cfg.devs (same order). away*: what Away restores (awaySaved: taken at Away on).
+struct Heater { char id[DEV_ID]; HeaterState s; bool targetKnown; bool awaySaved, awayOn; char awayDp[14]; float awayT; };
+Heater heaters[MAX_DEVS];
+int nheaters = 0;
 
-enum Screen { MAIN, SETTINGS, S_ROOMS, S_HEATER, S_PRESETS, S_WIFI, S_ABOUT, S_WEATHER, WEATHER, S_LANG };
+enum Screen { MAIN, SETTINGS, S_ROOMS, S_HEATER, S_PRESETS, S_WIFI, S_ABOUT, S_WEATHER, WEATHER, S_LANG, S_DEVICE, S_ADD };
 Screen screen = MAIN;
 bool fr = false;          // language
 int sel = 0;              // selected room
-bool away = false;        // Away mode active (heater in Eco); platform persists away/awayOn/awayDp
-bool awayOn = false;      // switch before Away
-char awayDp[14] = "";     // raw mode DP before Away (keeps programme modes p1/p2/p3/prog)
-float awayT = 0;          // target before Away, only when that mode was Eco (0 = not restored)
+bool away = false;        // Away mode active (heaters in Eco); platform persists away + encodeAway()
 bool awayChanged = false; // platform persists the Away state when set
 float listScroll = 0;     // room list scroll offset (px)
 bool dirty = true;
@@ -106,7 +108,7 @@ const Lang EN = {"Target", "Comfort", "Eco", "Anti-freeze", "All OFF", "All Comf
   "No Wi-Fi connection", "Can't reach", "Heater commands can't be sent until the connection is back.", "Wi-Fi settings",
   "Retry now", "Reconnecting…", "Trying to connect…", "Retrying automatically every 30 s.", "Still offline. Retrying automatically every 30 s.",
   "COMFORT", "ECO", "ANTI-FREEZE", "PROGRAMME", "OFFLINE", "Tuya · OK", "Tuya · error", "Tuya · not set up", "Tuya · connecting…",
-  "NOT LINKED", "UPDATING…"};
+  "NO HEATER", "UPDATING…"};
 const Lang FR = {"Consigne", "Confort", "Éco", "Hors-gel", "Tout ARRÊT", "Tout Confort", "Tout Éco", "Tout Hors-gel",
   "CHAUFFE", "EN ATTENTE", "ARRÊT", "Actuel", "MARCHE", "Absent", "Absent · actif",
   "Paramètres", "Langue", "Pièces", "Appareils", "Températures préréglées", "Wi-Fi", "À propos",
@@ -114,13 +116,12 @@ const Lang FR = {"Consigne", "Confort", "Éco", "Hors-gel", "Tout ARRÊT", "Tout
   "Paramètres Wi-Fi", "Réessayer", "Reconnexion…", "Tentative de connexion…", "Nouvel essai automatique toutes les 30 s.",
   "Toujours hors ligne. Nouvel essai automatique toutes les 30 s.",
   "CONFORT", "ÉCO", "HORS-GEL", "PROGRAMME", "HORS LIGNE", "Tuya · OK", "Tuya · erreur", "Tuya · non configuré", "Tuya · connexion…",
-  "NON RELIÉ", "MISE À JOUR…"};
+  "PAS DE CHAUFFAGE", "MISE À JOUR…"};
 inline const Lang &L() { return fr ? FR : EN; }
 inline const char *roomName(const Room &r) {
   int k = roomIndex(cfg, r.id);
   return k < 0 ? "" : roomLabel(cfg.rooms[k].name, fr);
 }
-inline int linkedIndex() { for (int i = 0; i < nrooms; i++) if (rooms[i].linked) return i; return -1; }
 
 // ---------------- pixel engine ----------------
 uint16_t *fb;
@@ -329,32 +330,58 @@ void issue(Cmd c, bool dial = false) {
   else { tempTick = false; soundReq |= SND_SENT; waitSince = env.now; }
 }
 void manual() { if (away) { away = false; awayChanged = true; } dirty = true; }  // any manual change ends Away
-void setOn(Room &r, bool on) { issue(cmdBool("switch", on)); r.on = on; }
-void setMode(Room &r, const char *dp) {  // the new mode's target is unknown until the heater reports it
-  issue(cmdStr("mode", dp));
-  r.mode = modeFromDp(dp);
-  strncpy(r.modeDp, dp, sizeof r.modeDp - 1);
-  r.targetKnown = false;
+inline bool heaterLive(int k) { return heaters[k].s.valid && heaters[k].s.online; }
+inline bool inRoom(int k, const Room &r) { return cfg.devs[k].room && cfg.devs[k].room == r.id; }
+// Room display from its heaters: the first online one in Settings order, else the first.
+void deriveRoom(Room &r) {
+  int lead = -1;
+  for (int k = 0; k < nheaters; k++) if (inRoom(k, r) && (lead < 0 || (!heaterLive(lead) && heaterLive(k)))) lead = k;
+  r.linked = lead >= 0;
+  if (lead < 0) { r.valid = r.online = r.on = r.targetKnown = false; r.mode = HMode::Unknown; r.modeDp[0] = 0; return; }
+  const Heater &h = heaters[lead];
+  r.valid = h.s.valid; r.online = h.s.online; r.on = h.s.on; r.mode = h.s.mode; r.target = h.s.target;
+  r.targetKnown = h.targetKnown;
+  strncpy(r.modeDp, h.s.modeDp, sizeof r.modeDp - 1); r.modeDp[sizeof r.modeDp - 1] = 0;
 }
+void deriveRooms() { for (int i = 0; i < nrooms; i++) deriveRoom(rooms[i]); dirty = true; }
+
+// One heater (commands carry its id). A room action calls these for each of its heaters in turn.
+void setOnH(int k, bool on) { issue(forDev(cmdBool("switch", on), cfg.devs[k].id)); heaters[k].s.on = on; }
+void setModeH(int k, const char *dp) {  // the new mode's target is unknown until the heater reports it
+  Heater &h = heaters[k];
+  issue(forDev(cmdStr("mode", dp), cfg.devs[k].id));
+  h.s.mode = modeFromDp(dp);
+  strncpy(h.s.modeDp, dp, sizeof h.s.modeDp - 1); h.s.modeDp[sizeof h.s.modeDp - 1] = 0;
+  h.targetKnown = false;
+}
+// temp_set always travels in its own command, after the mode (a mode change resets the target).
+void setTempH(int k, int t10) { issue(forDev(cmdInt("temp_set", t10), cfg.devs[k].id)); heaters[k].s.target = t10 / 10.0f; heaters[k].targetKnown = true; }
 const char *connText(CloudStatus c) {
   return c == CS_OK ? L().tuyaOk : c == CS_ERROR ? L().tuyaErr : c == CS_STARTING ? L().tuyaStarting : L().tuyaNone;
 }
-// temp_set always travels in its own command, after the mode (a mode change resets the target).
-void setPresetTemp(Room &r, int t10) { issue(cmdInt("temp_set", t10)); r.target = t10 / 10.0f; r.targetKnown = true; }
 // Preset = mode, then the preset temperature from Settings (Anti-freeze: mode only, fixed 7 °C).
+void presetHeater(int k, HMode m) {
+  Heater &h = heaters[k];
+  if (!h.s.on) setOnH(k, true);
+  setModeH(k, dpFromMode(m));
+  if (m == HMode::Comfort) setTempH(k, cfg.preset[P_COMFORT]);
+  else if (m == HMode::Eco) setTempH(k, cfg.preset[P_ECO]);
+  else if (m == HMode::AntiFreeze) { h.s.target = 7.0f; h.targetKnown = true; }  // fixed by the heater
+}
 void presetRoom(Room &r, HMode m) {
   if (!live(r)) return;
   manual();
-  if (!r.on) setOn(r, true);
-  setMode(r, dpFromMode(m));
-  if (m == HMode::Comfort) setPresetTemp(r, cfg.preset[P_COMFORT]);
-  else if (m == HMode::Eco) setPresetTemp(r, cfg.preset[P_ECO]);
-  else if (m == HMode::AntiFreeze) { r.target = 7.0f; r.targetKnown = true; }  // fixed by the heater
+  for (int k = 0; k < nheaters; k++) if (inRoom(k, r) && heaterLive(k)) presetHeater(k, m);
+  deriveRoom(r);
 }
 void preset(HMode m) { presetRoom(rooms[sel], m); }
 void allPreset(HMode m) { for (int i = 0; i < nrooms; i++) presetRoom(rooms[i], m); }
-void togglePower() { Room &r = rooms[sel]; if (!live(r)) return; manual(); setOn(r, !r.on); }
-void allOff() { for (int i = 0; i < nrooms; i++) if (live(rooms[i])) { manual(); setOn(rooms[i], false); } }
+void powerRoom(Room &r, bool on) {
+  for (int k = 0; k < nheaters; k++) if (inRoom(k, r) && heaterLive(k)) setOnH(k, on);
+  deriveRoom(r);
+}
+void togglePower() { Room &r = rooms[sel]; if (!live(r)) return; manual(); powerRoom(r, !r.on); }
+void allOff() { for (int i = 0; i < nrooms; i++) if (live(rooms[i])) { manual(); powerRoom(rooms[i], false); } }
 void setTarget(float t) {
   Room &r = rooms[sel];
   float lo, hi;
@@ -363,74 +390,131 @@ void setTarget(float t) {
   t = t < lo ? lo : t > hi ? hi : t;
   if (t == r.target) return;
   manual();
-  r.target = t;
-  issue(cmdInt("temp_set", tempDp(t)), true);
+  for (int k = 0; k < nheaters; k++) {
+    float l2, h2;
+    if (!inRoom(k, r) || !heaterLive(k) || !targetRange(heaters[k].s.mode, l2, h2)) continue;
+    heaters[k].s.target = t;
+    issue(forDev(cmdInt("temp_set", tempDp(t)), cfg.devs[k].id), true);
+  }
+  deriveRoom(r);
 }
 void step(float d) { setTarget(rooms[sel].target + d); }
-// Away: heater to Eco at the Away preset (switched on if needed); Away again restores the switch and mode
-// from before, and Eco's own target when the heater was in Eco (the only case where it is known).
+// Away: every heater in a room goes to Eco at the Away preset (switched on if needed); Away again restores
+// each heater's switch and mode from before, and Eco's own target when it was in Eco (the only case known).
 void toggleAway() {
-  int k = linkedIndex();
-  if (k < 0 || !live(rooms[k])) return;
-  Room &r = rooms[k];
-  if (!away) {
-    awayOn = r.on;
-    const char *cur = r.modeDp[0] ? r.modeDp : dpFromMode(r.mode);
-    strncpy(awayDp, cur ? cur : "", sizeof awayDp - 1);
-    awayT = r.mode == HMode::Eco && r.targetKnown ? r.target : 0;
-    if (!r.on) setOn(r, true);
-    setMode(r, dpFromMode(HMode::Eco));
-    setPresetTemp(r, cfg.preset[P_AWAY]);
-  } else {
-    if (!strcmp(awayDp, dpFromMode(HMode::Eco))) { if (awayT > 0) setPresetTemp(r, tempDp(awayT)); }
-    else if (awayDp[0]) setMode(r, awayDp);
-    if (!awayOn) setOn(r, false);
+  bool any = false;
+  for (int k = 0; k < nheaters; k++) if (cfg.devs[k].room && heaterLive(k)) any = true;
+  if (!any) return;
+  for (int k = 0; k < nheaters; k++) {
+    if (!cfg.devs[k].room || !heaterLive(k)) continue;
+    Heater &h = heaters[k];
+    if (!away) {
+      h.awaySaved = true;
+      h.awayOn = h.s.on;
+      const char *cur = h.s.modeDp[0] ? h.s.modeDp : dpFromMode(h.s.mode);
+      strncpy(h.awayDp, cur ? cur : "", sizeof h.awayDp - 1); h.awayDp[sizeof h.awayDp - 1] = 0;
+      h.awayT = h.s.mode == HMode::Eco && h.targetKnown ? h.s.target : 0;
+      if (!h.s.on) setOnH(k, true);
+      setModeH(k, dpFromMode(HMode::Eco));
+      setTempH(k, cfg.preset[P_AWAY]);
+    } else if (h.awaySaved) {  // a heater added during Away has nothing to restore
+      if (!strcmp(h.awayDp, dpFromMode(HMode::Eco))) { if (h.awayT > 0) setTempH(k, tempDp(h.awayT)); }
+      else if (h.awayDp[0]) setModeH(k, h.awayDp);
+      if (!h.awayOn) setOnH(k, false);
+      h.awaySaved = false;
+    }
   }
   away = !away;
   awayChanged = true;
-  dirty = true;
+  deriveRooms();
 }
-// A heater state from the cloud. Ignored while a panel command is still on its way (it would show the
-// old value); a change made elsewhere (app, heater buttons) while Away is on ends Away.
-void applyHeater(const HeaterState &s) {
-  int k = linkedIndex();
-  if (s.cmdDone < cmdIssued || k < 0) return;
-  if (waiting) {  // the heater's first word after the panel's commands
-    if (!tempTick && s.valid && s.online) soundReq |= SND_CONFIRMED;
+// Away memory for NVS: one "id|on|dp|target x10" per heater saved at Away on.
+std::string encodeAway() {
+  std::string v;
+  for (int k = 0; k < nheaters; k++) {
+    const Heater &h = heaters[k];
+    if (!h.awaySaved) continue;
+    if (!v.empty()) v += '\n';
+    v += std::string(h.id) + "|" + (h.awayOn ? "1" : "0") + "|" + h.awayDp + "|" + std::to_string((int)lroundf(h.awayT * 10));
+  }
+  return v;
+}
+void decodeAway(const char *v) {
+  for (const char *p = v ? v : ""; *p;) {
+    const char *eol = strchr(p, '\n');
+    std::string line(p, eol ? (size_t)(eol - p) : strlen(p));
+    size_t a = line.find('|'), b = line.find('|', a + 1), c = line.find('|', b + 1);
+    if (a != std::string::npos && b != std::string::npos && c != std::string::npos) {
+      int k = devIndex(cfg, line.substr(0, a).c_str());
+      if (k >= 0 && k < nheaters) {
+        Heater &h = heaters[k];
+        h.awaySaved = true; h.awayOn = line[a + 1] == '1';
+        copyStr(h.awayDp, line.substr(b + 1, c - b - 1).c_str(), sizeof h.awayDp);
+        h.awayT = atoi(line.c_str() + c + 1) / 10.0f;
+      }
+    }
+    if (!eol) break;
+    p = eol + 1;
+  }
+}
+// Heater states from the cloud, matched by id. Ignored while a panel command is still on its way (it
+// would show the old value); a change made elsewhere (app, heater buttons) while Away is on ends Away.
+// A new heater name from the Tuya account is kept in Settings.
+void applyDevices(const DevPoll *p, int n) {
+  if (n <= 0 || p[0].s.cmdDone < cmdIssued) return;
+  bool any = false, anyOk = false;
+  for (int i = 0; i < n; i++) {
+    int k = devIndex(cfg, p[i].id);
+    if (k < 0 || k >= nheaters) continue;
+    any = true;
+    Heater &h = heaters[k];
+    const HeaterState &s = p[i].s;
+    h.s = s;
+    if (s.valid) h.targetKnown = true;
+    if (s.valid && s.online) anyOk = true;
+    if (p[i].name[0] && strcmp(cfg.devs[k].name, p[i].name)) { copyUtf8(cfg.devs[k].name, p[i].name, DEV_NAME); settingsChanged = true; }
+    if (away && cfg.devs[k].room && s.valid && s.online && (!s.on || s.mode != HMode::Eco)) { away = false; awayChanged = true; }
+  }
+  if (!any) return;
+  if (waiting) {  // the heaters' first word after the panel's commands
+    if (!tempTick && anyOk) soundReq |= SND_CONFIRMED;
     waiting = tempTick = false;
   }
-  Room &r = rooms[k];
-  r.valid = s.valid; r.online = s.online;
-  if (s.valid) {
-    r.on = s.on; r.mode = s.mode; r.target = s.target; r.targetKnown = true;
-    strncpy(r.modeDp, s.modeDp, sizeof r.modeDp - 1);
-  }
-  if (away && s.valid && s.online && (!s.on || s.mode != HMode::Eco)) { away = false; awayChanged = true; }
-  dirty = true;
+  deriveRooms();
 }
 
-// Rebuilds rooms[] from cfg (after load or any Settings change). Heater state stays with its room id;
-// a room that loses the link is cleared; a link change ends Away (without restoring) and asks for a poll.
+// Rebuilds rooms[] and heaters[] from cfg (after load or any Settings change). Heater state stays with its
+// heater id; a heater new to the list asks for a poll; Away ends when no heater is left in a room.
 void syncRooms() {
+  Heater oldH[MAX_DEVS];
+  int oldNh = nheaters;
+  memcpy(oldH, heaters, sizeof oldH);
+  bool added = false;
+  nheaters = cfg.nd;
+  for (int k = 0; k < nheaters; k++) {
+    Heater h{};
+    copyStr(h.id, cfg.devs[k].id, DEV_ID);
+    bool found = false;
+    for (int j = 0; j < oldNh; j++) if (!strcmp(oldH[j].id, h.id)) { h = oldH[j]; found = true; break; }
+    if (!found) added = true;
+    heaters[k] = h;
+  }
   Room old[MAX_ROOMS];
   int oldN = nrooms;
   memcpy(old, rooms, sizeof old);
   uint8_t selId = oldN ? old[sel].id : 0;
-  int ol = linkedIndex();
-  uint8_t oldLink = ol < 0 ? 0 : old[ol].id;
   nrooms = cfg.n;
   for (int i = 0; i < nrooms; i++) {
     Room r = {cfg.rooms[i].id, false, 21.0f, false, HMode::Unknown, false, false, false, 0, false, ""};
     for (int j = 0; j < oldN; j++) if (old[j].id == r.id) { r = old[j]; break; }
-    r.linked = r.id == cfg.link;
-    if (!r.linked || r.id != oldLink) {  // newly linked or not linked: no heater state yet
-      r.valid = r.online = r.on = r.targetKnown = false; r.mode = HMode::Unknown; r.modeDp[0] = 0;
-    }
+    deriveRoom(r);
     rooms[i] = r;
   }
-  if (oldN && cfg.link != oldLink) {
-    if (away) { away = false; awayChanged = true; }
-    if (cfg.link) pollRequested = true;
+  if (added && oldN) pollRequested = true;
+  if (away) {
+    bool any = false;
+    for (int k = 0; k < nheaters; k++) if (cfg.devs[k].room) any = true;
+    if (!any) { away = false; awayChanged = true; }
   }
   sel = 0;
   for (int i = 0; i < nrooms; i++) if (rooms[i].id == selId) sel = i;
@@ -606,29 +690,37 @@ void drawMain() {
 
 // ---------------- settings screens ----------------
 struct SLang {
-  const char *roomsN, *addRoom, *newRoom, *tuyaCloud, *test, *testing, *okStatus, *perRoom, *linked, *notLinkedBtn;
+  const char *roomsN, *addRoom, *newRoom, *tuyaCloud, *test, *testing, *okStatus, *perRoom, *noRoom, *heaterFallback;
   const char *away, *reset, *fixed, *presetHint;
   const char *connected, *connecting, *scan, *scanning, *password, *cancel, *connect, *current, *secured, *open, *couldnt;
   const char *device, *screenL, *firmware, *heaters, *source, *restart, *restarting, *roomNameT, *ok, *space;
   const char *notConnected, *scanFailed;
-  const char *grpHome, *grpPanel, *grpSystem, *devices, *oneHeater, *heaterNoRoom;
+  const char *grpHome, *grpPanel, *grpSystem, *devices, *oneHeater, *withoutRoom;
+  const char *nHeaters, *noHeaters, *addHeater, *addTitle, *addHint, *looking, *listFailed, *noneOnAccount, *add, *added;
+  const char *roomH, *removeHeater, *roleHeater, *online, *tryAgain;
 };
-const SLang SEN = {"%d rooms", "Add room", "Room %d", "Tuya cloud", "Test", "Testing…", "Connected · %d of %d rooms linked",
-  "HEATER PER ROOM", "Linked", "Not linked",
+const SLang SEN = {"%d rooms", "Add room", "Room %d", "Tuya cloud", "Test", "Testing…", "Connected · %s",
+  "HEATERS", "No room", "Heater",
   "Away", "Reset to defaults", "fixed", "Applied the next time you choose a preset.",
   "Connected · signal strong", "Connecting…", "Scan", "Scanning…", "Password for %s", "Cancel", "Connect", "Connected",
   "Secured", "Open", "Couldn't connect to %s",
   "Device", "Screen", "Firmware", "Heaters", "Source", "Restart panel", "Restarting…", "Room name", "OK", "space",
   "Not connected", "Scan failed",
-  "HOME", "PANEL", "CONNECTION AND SYSTEM", "Devices", "1 heater", "1 heater · no room"};
+  "HOME", "PANEL", "CONNECTION AND SYSTEM", "Devices", "1 heater", "%s · %d without room",
+  "%d heaters", "No heater", "Add heater", "Add a heater", "Heaters on your Tuya account. Add one, then choose its room.",
+  "Looking for heaters…", "Couldn't reach the Tuya cloud", "No heater on this Tuya account", "Add", "Added",
+  "ROOM", "Remove heater", "Follows its room's target and mode. A room's heaters are set one after another.", "Online", "Try again"};
 const SLang SFR = {"%d pièces", "Ajouter une pièce", "Pièce %d", "Cloud Tuya", "Tester", "Test en cours…",
-  "Connecté · %d pièces sur %d reliées", "CHAUFFAGE PAR PIÈCE", "Relié", "Non relié",
+  "Connecté · %s", "CHAUFFAGES", "Aucune pièce", "Chauffage",
   "Absent", "Valeurs par défaut", "fixe", "Appliqué au prochain choix de préréglage.",
   "Connecté · signal fort", "Connexion…", "Chercher", "Recherche…", "Mot de passe pour %s", "Annuler", "Connecter", "Connecté",
   "Sécurisé", "Ouvert", "Connexion impossible à %s",
   "Appareil", "Écran", "Logiciel", "Chauffages", "Code source", "Redémarrer", "Redémarrage…", "Nom de la pièce", "OK", "espace",
   "Non connecté", "Échec de la recherche",
-  "MAISON", "PANNEAU", "CONNEXION ET SYSTÈME", "Appareils", "1 chauffage", "1 chauffage · sans pièce"};
+  "MAISON", "PANNEAU", "CONNEXION ET SYSTÈME", "Appareils", "1 chauffage", "%s · %d sans pièce",
+  "%d chauffages", "Aucun chauffage", "Ajouter un chauffage", "Ajouter un chauffage", "Chauffages de votre compte Tuya. Ajoutez-en un, puis choisissez sa pièce.",
+  "Recherche des chauffages…", "Cloud Tuya injoignable", "Aucun chauffage sur ce compte Tuya", "Ajouter", "Ajouté",
+  "PIÈCE", "Retirer le chauffage", "Suit la consigne et le mode de sa pièce. Les chauffages d’une pièce sont réglés l’un après l’autre.", "En ligne", "Réessayer"};
 inline const SLang &S() { return fr ? SFR : SEN; }
 
 struct WLang {
@@ -655,7 +747,7 @@ const WLang WFR = {"Météo", "Maintenant", "Ressenti", "Humidité", "Vent", "Au
 inline const WLang &WX() { return fr ? WFR : WEN; }
 
 // Touch areas registered while a settings screen or the keyboard is drawn (taps act on release).
-enum Act : uint8_t { A_NONE, A_BACK, A_LANG, A_OPEN, A_ROOM_EDIT, A_ROOM_DEL, A_ROOM_ADD, A_TEST, A_LINK,
+enum Act : uint8_t { A_NONE, A_BACK, A_LANG, A_OPEN, A_ROOM_EDIT, A_ROOM_DEL, A_ROOM_ADD, A_TEST, A_DEV_OPEN, A_DEV_ROOM, A_DEV_DEL, A_DEV_ADD, A_ADD_PICK,
   A_PRESET_MINUS, A_PRESET_PLUS, A_PRESET_RESET, A_RESTART,
   A_KB_KEY, A_KB_SHIFT, A_KB_PAGE, A_KB_SPACE, A_KB_BKSP, A_KB_OK, A_KB_CANCEL, A_KB_SHOW, A_WIFI_SCAN, A_WIFI_NET,
   A_WX_CHANGE, A_WX_PICK, A_WX_UNIT };
@@ -682,6 +774,19 @@ enum KbFor : uint8_t { KB_ROOM, KB_PASS, KB_PLACE };
 KbFor kbFor = KB_ROOM;
 uint8_t kbRoom = 0;
 bool testRequested = false, restartRequested = false;
+// Settings › Devices: the heater page shows cfg.devs[devSel]; Add heater asks the platform for the account's
+// heaters (addRequested), which answers with accountList().
+int devSel = 0;
+bool addRequested = false;
+enum AddState : uint8_t { AD_IDLE, AD_LOADING, AD_DONE, AD_FAILED };
+AddState addState = AD_IDLE;
+Found found[MAX_DEVS];
+int nfound = 0;
+void accountList(const Found *f, int n) {  // n < 0: the cloud could not be reached
+  if (n < 0) { addState = AD_FAILED; nfound = 0; }
+  else { nfound = n > MAX_DEVS ? MAX_DEVS : n; for (int i = 0; i < nfound; i++) found[i] = f[i]; addState = AD_DONE; }
+  dirty = true;
+}
 const char *FW_VERSION = "1.0";
 float pane = 0, paneMax = 0;  // scroll of the current settings sub-screen
 const float PANE_TOP = 51;
@@ -705,6 +810,8 @@ void presetSummary(char *b, size_t n) {
   snprintf(b, n, "%s · %s", c, e);
 }
 
+void heatersText(char *b, size_t n, int count) { if (count == 1) snprintf(b, n, "%s", S().oneHeater); else snprintf(b, n, S().nHeaters, count); }
+
 // Value shown on a Settings row; true = a problem (orange). dot: status dot colour, 0 = none.
 bool settingsValue(Screen s, char *b, size_t n, uint32_t &dot) {
   dot = 0;
@@ -714,8 +821,14 @@ bool settingsValue(Screen s, char *b, size_t n, uint32_t &dot) {
     case S_HEATER:
       if (cloudStatus == CS_ERROR || cloudStatus == CS_NONE) { snprintf(b, n, "%s", connText(cloudStatus)); dot = C_ORANGE; return true; }
       dot = cloudStatus == CS_OK ? C_GREEN : C_LABEL;
-      if (!cfg.link) { snprintf(b, n, "%s", S().heaterNoRoom); return true; }
-      snprintf(b, n, "%s", S().oneHeater); return false;
+      if (!cfg.nd) { snprintf(b, n, "%s", S().noHeaters); return true; }
+      {
+        char h[32]; int free = 0;
+        for (int k = 0; k < cfg.nd; k++) if (!cfg.devs[k].room) free++;
+        heatersText(h, sizeof h, cfg.nd);
+        if (free) { snprintf(b, n, S().withoutRoom, h, free); return true; }
+        snprintf(b, n, "%s", h); return false;
+      }
     case S_PRESETS: presetSummary(b, n); return false;
     case S_LANG: snprintf(b, n, "%s", fr ? "Français" : "English"); return false;
     case S_WEATHER:
@@ -813,20 +926,37 @@ void drawRooms() {
   paneEnd(y + 44);
 }
 
+const char *heaterName(int k) { return cfg.devs[k].name[0] ? cfg.devs[k].name : S().heaterFallback; }
+const char *roomNameById(uint8_t id) {
+  for (int i = 0; i < nrooms; i++) if (rooms[i].id == id) return roomName(rooms[i]);
+  return S().noRoom;
+}
+// Short state of one heater: "Comfort · 21.0°", "OFFLINE", "OFF", "…".
+void heaterLine(int k, char *b, size_t n) {
+  const HeaterState &h = heaters[k].s;
+  if (!h.valid) { snprintf(b, n, "…"); return; }
+  if (!h.online) { snprintf(b, n, "%s", L().offline); return; }
+  if (!h.on) { snprintf(b, n, "%s", L().off); return; }
+  const char *m = h.mode == HMode::Comfort ? L().comfort : h.mode == HMode::Eco ? L().eco
+                : h.mode == HMode::AntiFreeze ? L().antiFreeze : h.mode == HMode::Programme ? L().mProg : L().on;
+  char t[16]; deg(t, h.target);
+  snprintf(b, n, "%s · %s", m, t);
+}
+
+// Settings › Devices: Tuya cloud status + Test, the added heaters (room, online), Add heater.
 void drawHeater() {
   subHeader(L().heater);
   float y = paneBegin();
-  // status card
   float cy = y + 30;
   rrect(12, y, 456, 60, 10, true, C_CARD);
   bool none = cloudStatus == CS_NONE, running = env.test == T_RUNNING;
   bool bad = !none && !running && (env.test == T_FAIL || cloudStatus == CS_ERROR || cloudStatus == CS_STARTING);
-  char st[80];
-  int nl = linkedIndex() >= 0 ? 1 : 0;
+  char st[80], h[32];
+  heatersText(h, sizeof h, cfg.nd);
   if (none) snprintf(st, sizeof st, "%s", L().tuyaNone);
   else if (running) snprintf(st, sizeof st, "%s", S().testing);
   else if (bad) snprintf(st, sizeof st, "%s", cloudStatus == CS_STARTING && env.test != T_FAIL ? L().tuyaStarting : L().tuyaErr);
-  else snprintf(st, sizeof st, S().okStatus, nl, nrooms);
+  else snprintf(st, sizeof st, S().okStatus, h);
   circle(31, cy, 5, true, none ? C_OFF : (running || bad) ? C_ORANGE : C_GREEN);
   text(F_R15, 48, midBase(cy - 9, 15), S().tuyaCloud, C_TEXT);
   text(F_R12, 48, midBase(cy + 10, 12), st, C_LABEL);
@@ -837,21 +967,118 @@ void drawHeater() {
   y += 60 + 6 + 8;
   text(F_M12, 14, topBase(y, 12), S().perRoom, C_LABEL, 0.96f);
   y += lineH(12) + 2 + 6;
+  char fit[64], line[48];
+  for (int k = 0; k < cfg.nd; k++, y += 62) {
+    float rcy = y + 28;
+    rrect(12, y, 456, 56, 10, true, C_CARD);
+    icon(I_setFlame20, 26, rcy - 10, heaterLive(k) && heaters[k].s.on ? C_ORANGE : C_LABEL);
+    uint8_t room = cfg.devs[k].room;
+    const char *rn = room ? roomNameById(room) : S().noRoom;
+    float rw = fitText(F_R13, rn, 150, line, sizeof line);
+    text(F_R13, 430 - rw, midBase(rcy, 13), line, room ? C_TEXT : C_ORANGE);
+    fitText(F_R15, heaterName(k), 430 - rw - 12 - 58, fit, sizeof fit);
+    text(F_R15, 58, midBase(rcy - 9, 15), fit, C_TEXT);
+    char hl[48]; heaterLine(k, hl, sizeof hl);
+    text(F_R12, 58, midBase(rcy + 10, 12), hl, C_LABEL);
+    icon(I_chev16, 442, rcy - 8, C_LABEL);
+    addHit(12, y, 456, 56, A_DEV_OPEN, k);
+  }
+  bool full = cfg.nd >= MAX_DEVS;
+  rrect(12, y, 456, 44, 10, false, 0, 1.5f, C_BORDER);
+  float tw = textW(F_R14, S().addHeater), x0 = 240 - (tw + 24) / 2;
+  icon(I_plus16, x0, y + 14, full ? C_OFF : C_TEXT);
+  text(F_R14, x0 + 24, midBase(y + 22, 14), S().addHeater, full ? C_OFF : C_TEXT);
+  if (!full) addHit(12, y, 456, 44, A_DEV_ADD);
+  paneEnd(y + 44);
+}
+
+// Settings › Devices › a heater: its state, its room (or none), Remove.
+void drawDevice() {
+  if (devSel < 0 || devSel >= cfg.nd) { subHeader(L().heater); return; }
   char fit[64];
-  for (int i = 0; i < nrooms; i++, y += 54) {
-    float rcy = y + 24;
-    rrect(12, y, 456, 48, 10, true, C_CARD);
-    bool on = rooms[i].linked;
-    const char *lab = on ? S().linked : S().notLinkedBtn;
-    float w = 24 + textW(F_M13, lab);
-    if (w < 104) w = 104;
-    float bx = 462 - w;
-    fitText(F_R15, roomName(rooms[i]), bx - 12 - 26, fit, sizeof fit);
-    text(F_R15, 26, midBase(rcy, 15), fit, C_TEXT);
-    if (on) rrect(bx, rcy - 18, w, 36, 18, true, C_TEXT);
-    else rrect(bx, rcy - 18, w, 36, 18, false, 0, 1.5f, C_BORDER);
-    textC(F_M13, 13, bx + w / 2, rcy, lab, on ? C_BG : C_LABEL);
-    addHit(bx, rcy - 18, w, 36, A_LINK, i);
+  fitText(F_B16, heaterName(devSel), 380, fit, sizeof fit);
+  subHeader(fit);
+  float y = paneBegin();
+  float cy = y + 30;
+  rrect(12, y, 456, 60, 10, true, C_CARD);
+  icon(I_setFlame20, 26, cy - 10, heaterLive(devSel) && heaters[devSel].s.on ? C_ORANGE : C_LABEL);
+  char hl[48]; heaterLine(devSel, hl, sizeof hl);
+  text(F_R15, 58, midBase(cy, 15), hl, C_TEXT);
+  if (heaterLive(devSel)) {
+    float w = textW(F_R12, S().online);
+    text(F_R12, 458 - w, midBase(cy, 12), S().online, C_GREEN);
+    circle(458 - w - 9, cy, 3.5f, true, C_GREEN);
+  }
+  y += 60 + 8;
+  text(F_M12, 14, topBase(y, 12), S().roomH, C_LABEL, 0.96f);
+  y += lineH(12) + 2 + 6;
+  const float cw = 225, ch = 44;
+  int n = nrooms + 1;
+  for (int i = 0; i < n; i++) {
+    uint8_t id = i < nrooms ? rooms[i].id : 0;
+    const char *lab = i < nrooms ? roomName(rooms[i]) : S().noRoom;
+    float x = 12 + (i % 2) * (cw + 6), top = y + (i / 2) * (ch + 6);
+    bool on = cfg.devs[devSel].room == id;
+    if (on) rrect(x, top, cw, ch, 10, true, C_TEXT);
+    else rrect(x, top, cw, ch, 10, true, C_CARD, 1.5f, C_LINE);
+    fitText(F_R14, lab, cw - 24, fit, sizeof fit);
+    text(F_R14, x + 12, midBase(top + ch / 2, 14), fit, on ? C_BG : C_TEXT);
+    addHit(x, top, cw, ch, A_DEV_ROOM, id);
+  }
+  y += ((n + 1) / 2) * (ch + 6) + 2;
+  // the hint on up to two lines
+  const char *hint = S().roleHeater;
+  const char *dot = strstr(hint, ". ");
+  if (dot) {
+    char l1[96]; size_t len = (size_t)(dot - hint) + 1; if (len >= sizeof l1) len = sizeof l1 - 1;
+    memcpy(l1, hint, len); l1[len] = 0;
+    text(F_R12, 14, topBase(y, 12), l1, C_LABEL);
+    text(F_R12, 14, topBase(y + lineH(12) + 2, 12), dot + 2, C_LABEL);
+    y += 2 * lineH(12) + 2;
+  } else { text(F_R12, 14, topBase(y, 12), hint, C_LABEL); y += lineH(12); }
+  y += 10;
+  float bw = 32 + textW(F_R13, S().removeHeater);
+  rrect(12, y, bw, 44, 22, false, 0, 1.5f, C_BORDER);
+  textC(F_R13, 13, 12 + bw / 2, y + 22, S().removeHeater, 0xf87171);
+  addHit(12, y, bw, 44, A_DEV_DEL);
+  paneEnd(y + 44);
+}
+
+// Settings › Devices › Add heater: the heaters of the Tuya account, Add on each one not added yet.
+void drawAddHeater() {
+  subHeader(S().addTitle);
+  float y = paneBegin();
+  text(F_R13, 14, topBase(y, 13), S().addHint, C_LABEL);
+  y += lineH(13) + 10;
+  if (addState == AD_LOADING || addState == AD_IDLE) {
+    spinner(26, y + 12, 16, env.now);
+    text(F_R14, 46, midBase(y + 12, 14), S().looking, C_LABEL);
+    paneEnd(y + 24);
+    return;
+  }
+  if (addState == AD_FAILED || nfound == 0) {
+    text(F_R14, 14, midBase(y + 12, 14), addState == AD_FAILED ? S().listFailed : S().noneOnAccount, addState == AD_FAILED ? C_ORANGE : C_LABEL);
+    y += 34;
+    float bw = 32 + textW(F_R13, S().tryAgain);
+    outlinedPill(12, y, bw, 44, F_R13, 13, S().tryAgain, true);
+    addHit(12, y, bw, 44, A_DEV_ADD);
+    paneEnd(y + 44);
+    return;
+  }
+  char fit[64];
+  for (int i = 0; i < nfound; i++, y += 62) {
+    float rcy = y + 28;
+    bool have = devIndex(cfg, found[i].id) >= 0, full = cfg.nd >= MAX_DEVS;
+    rrect(12, y, 456, 56, 10, true, C_CARD);
+    icon(I_setFlame20, 26, rcy - 10, C_LABEL);
+    const char *lab = have ? S().added : S().add;
+    float bw = 28 + textW(F_R13, lab);
+    if (bw < 84) bw = 84;
+    fitText(F_R15, found[i].name[0] ? found[i].name : S().heaterFallback, 462 - bw - 12 - 58, fit, sizeof fit);
+    text(F_R15, 58, midBase(rcy - 9, 15), fit, C_TEXT);
+    text(F_R12, 58, midBase(rcy + 10, 12), found[i].online ? S().online : L().offline, found[i].online ? C_GREEN : C_LABEL);
+    outlinedPill(462 - bw, rcy - 20, bw, 40, F_R13, 13, lab, !have && !full);
+    if (!have && !full) addHit(462 - bw, rcy - 20, bw, 40, A_ADD_PICK, i);
   }
   paneEnd(y - 6);
 }
@@ -1009,7 +1236,7 @@ void act(int a, int arg) {
     case A_BACK:
       if (screen == S_HEATER && env.test != T_RUNNING) env.test = T_IDLE;  // a stale result would outlive a recovery
       if (screen == S_WEATHER) { search = SR_IDLE; nplaces = 0; }  // results are not kept
-      screen = screen == SETTINGS || screen == WEATHER ? MAIN : SETTINGS; pane = 0;
+      screen = screen == SETTINGS || screen == WEATHER ? MAIN : screen == S_DEVICE || screen == S_ADD ? S_HEATER : SETTINGS; pane = 0;
       break;
     case A_LANG: if (fr != (arg == 1)) { fr = arg == 1; langChanged = true; } break;
     case A_OPEN: screen = (Screen)arg; pane = 0; break;
@@ -1025,7 +1252,24 @@ void act(int a, int arg) {
       break;
     }
     case A_TEST: testRequested = true; break;
-    case A_LINK: toggleLink(cfg, rooms[arg].id); syncRooms(); settingsChanged = true; break;
+    case A_DEV_OPEN: devSel = arg; screen = S_DEVICE; pane = 0; break;
+    case A_DEV_ROOM:
+      if (devSel < cfg.nd) { setDevRoom(cfg, cfg.devs[devSel].id, (uint8_t)arg); syncRooms(); settingsChanged = true; }
+      break;
+    case A_DEV_DEL:
+      if (devSel < cfg.nd) { removeDevice(cfg, cfg.devs[devSel].id); syncRooms(); settingsChanged = true; }
+      screen = S_HEATER; pane = 0;
+      break;
+    case A_DEV_ADD:
+      if (cfg.nd >= MAX_DEVS) break;
+      screen = S_ADD; pane = 0; addState = AD_LOADING; nfound = 0; addRequested = true;
+      break;
+    case A_ADD_PICK:
+      if (arg < nfound && addDevice(cfg, found[arg].id, found[arg].name)) {
+        syncRooms(); settingsChanged = true; pollRequested = true;
+        devSel = cfg.nd - 1; screen = S_DEVICE; pane = 0;
+      }
+      break;
     case A_PRESET_MINUS: bumpPreset(cfg, (PresetKind)arg, -5); settingsChanged = true; break;
     case A_PRESET_PLUS: bumpPreset(cfg, (PresetKind)arg, 5); settingsChanged = true; break;
     case A_PRESET_RESET: {
@@ -1219,6 +1463,8 @@ void draw(uint16_t *buffer) {
   else if (screen == S_WIFI) drawWifi();
   else if (screen == S_ABOUT) drawAbout();
   else if (screen == S_LANG) drawLanguage();
+  else if (screen == S_DEVICE) drawDevice();
+  else if (screen == S_ADD) drawAddHeater();
   else if (screen == S_WEATHER) drawWeatherSettings();
   else if (screen == WEATHER) drawWeatherPage();
   else if (env.offline) drawNoWifi();
