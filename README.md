@@ -6,7 +6,7 @@ Waveshare ESP32-S3-Touch-LCD-4B (480×480 IPS, capacitive touch).
 <img src="docs/panel.jpg" alt="Cezanne Control on the wall: Living room heater in Anti-freeze at 7.0°" width="400">
 
 ## Features
-- Pixel-accurate: Main, Settings and No Wi-Fi screens,
+- Pixel-accurate port of a Claude design canvas: Main, Settings and No Wi-Fi screens,
   English / French, anti-aliased shapes and Ubuntu font glyphs rendered from a generated atlas
 - Real heater control through the Tuya Cloud OpenAPI: on/off, Comfort / Eco / Anti-freeze
   presets (the heater remembers a temperature for each mode), dial and ± target in 0.5 °C steps
@@ -19,8 +19,21 @@ Waveshare ESP32-S3-Touch-LCD-4B (480×480 IPS, capacitive touch).
 - Offline handling: Wi-Fi loss screen with auto-retry; unreachable heater shown as OFFLINE
 - Room temperature shown only when a sensor is configured (Tuya heaters don't report one)
 
+## Settings
+All settings are stored in the ESP32's NVS, so they survive a restart or power loss.
+- **Rooms**: up to 8 rooms; rename them with the on-screen keyboard (accents included), add or
+  remove them. Default room names are shown translated in French.
+- **Heater connection**: Tuya cloud status with a Test button, and which room the heater
+  (Radiateur Salon1) is linked to. Unlinked rooms show NOT LINKED and send nothing.
+- **Preset temperatures**: Comfort (5–29 °C), Eco and Away (5–25.5 °C); Anti-freeze is fixed at 7 °C
+  by the heater. Choosing a preset sends the mode, then the preset temperature; Away uses Eco.
+- **Wi-Fi**: scan, pick a network, type its password; if it can't connect within 15 s the panel goes
+  back to the previous network. `wifi_secrets.h` is only the first-boot default.
+- **About**: device, firmware version and a Restart button. The language toggle is on the Settings list.
+
 ## How it's built
 - `ui.h`: hardware-independent UI (480×480 RGB565 framebuffer), also builds on the PC for screenshots
+- `settings.h`, `keyboard.h`, `wifi_flow.h`: settings model and NVS formats, on-screen keyboard, Wi-Fi join logic
 - `heater.h`: Tuya data-point mapping, device parsing, command queue, poll schedule
 - `tuya_sign.h`: self-contained SHA-256 / HMAC-SHA256 request signing
 - `tuya_cloud.h`: board-only cloud task (TLS with the core's CA bundle)

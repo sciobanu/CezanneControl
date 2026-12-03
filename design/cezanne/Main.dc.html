@@ -20,7 +20,7 @@ button:focus-visible{outline:2px solid #60a5fa;outline-offset:2px}
 .rooms::-webkit-scrollbar-thumb{background:#4a4c55;border-radius:1px}
 </style>
 </helmet>
-<div style="width: 480px; height: 480px; box-sizing: border-box; background: #1c1d22; color: #ededed; font-family: Ubuntu, sans-serif; display: flex; flex-direction: column; overflow: hidden; user-select: none">
+<div style="position: relative; width: 480px; height: 480px; box-sizing: border-box; background: #1c1d22; color: #ededed; font-family: Ubuntu, sans-serif; display: flex; flex-direction: column; overflow: hidden; user-select: none">
   <header style="height: 50px; flex: 0 0 auto; margin: 0 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 10px; align-items: center; border-bottom: 1px solid #363941">
     <h1 style="margin: 0; font-size: 16px; font-weight: 700; letter-spacing: 0.02em; justify-self: start">
       <a href="Settings.dc.html" aria-label="{{ t.openSettings }}" style="color: #ededed; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; gap: 8px"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M24.49 7.51A12 12 0 1 0 24.49 24.49" fill="none" stroke="#fb923c" stroke-width="3.4" stroke-linecap="round"></path><g transform="translate(9.6 9.4) scale(0.55)"><path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z" fill="#ededed"></path></g></svg><span style="display: inline-flex; gap: 5px"><span style="font-weight: 700">Cezanne</span><span style="font-weight: 400; color: #c4c4cc">Control</span></span></a>
@@ -43,7 +43,7 @@ button:focus-visible{outline:2px solid #60a5fa;outline-offset:2px}
             </sc-if>
           </span>
           <span style="font-size: 22px; font-weight: 700; color: {{ room.tempColor }}">{{ room.current }}</span>
-          <span style="font-size: 11px; color: #a1a1aa">{{ t.target }} {{ room.target }}C</span>
+          <span style="font-size: 11px; color: #a1a1aa">{{ room.sub }}</span>
         </button>
       </sc-for>
     </div>
@@ -111,7 +111,7 @@ button:focus-visible{outline:2px solid #60a5fa;outline-offset:2px}
   </nav>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"language":{"editor":"enum","options":["en","fr"],"default":"en","section":"Language"},"comfortTemp":{"editor":"float","default":21,"min":5,"max":30,"step":0.5,"unit":"°C","section":"Presets"},"ecoTemp":{"editor":"float","default":18,"min":5,"max":30,"step":0.5,"unit":"°C","section":"Presets"},"awayTemp":{"editor":"float","default":16,"min":5,"max":30,"step":0.5,"unit":"°C","section":"Presets"},"antiFreezeTemp":{"editor":"float","default":7,"min":5,"max":12,"step":0.5,"unit":"°C","section":"Presets"},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"language":{"editor":"enum","options":["en","fr"],"default":"en","section":"Language"},"comfortTemp":{"editor":"float","default":21,"min":5,"max":29,"step":0.5,"unit":"°C","section":"Presets"},"ecoTemp":{"editor":"float","default":18,"min":5,"max":25.5,"step":0.5,"unit":"°C","section":"Presets"},"awayTemp":{"editor":"float","default":16,"min":5,"max":25.5,"step":0.5,"unit":"°C","section":"Presets"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
   constructor(props) {
     super(props);
@@ -123,14 +123,19 @@ class Component extends DCLogic {
       away: null,
       now: Date.now(),
       rooms: [
-        { name: 'Living room', target: 22.0, current: 20.5, on: true, heating: true },
-        { name: 'Bedroom 1', target: 20.0, current: 19.0, on: true, heating: true },
-        { name: 'Bedroom 2', target: 19.0, current: 18.5, on: false, heating: false },
-        { name: 'Office', target: 21.0, current: 21.0, on: true, heating: false },
-        { name: 'Kitchen', target: 20.0, current: 19.6, on: true, heating: true },
-        { name: 'Bathroom', target: 23.0, current: 22.4, on: true, heating: true }
-      ]
+        { id: 'r1', name: 'Living room', target: 22.0, current: 20.5, on: true, heating: true },
+        { id: 'r2', name: 'Bedroom 1', target: 20.0, current: 19.0, on: true, heating: true },
+        { id: 'r3', name: 'Bedroom 2', target: 19.0, current: 18.5, on: false, heating: false },
+        { id: 'r4', name: 'Office', target: 21.0, current: 21.0, on: true, heating: false },
+        { id: 'r5', name: 'Kitchen', target: 20.0, current: 19.6, on: true, heating: true },
+        { id: 'r6', name: 'Bathroom', target: 23.0, current: 22.4, on: true, heating: true }
+      ],
+      presets: {},
+      linked: { r1: true }
     };
+    Object.assign(this.state, this.shared(this.state.rooms));
+    this.state.sel = Math.min(this.state.sel, this.state.rooms.length - 1);
+    this.sig = this.sharedSig();
     this.repeatTimer = null;
     this.repeated = false;
   }
@@ -155,14 +160,48 @@ class Component extends DCLogic {
     if (target !== cur) this.updateSel((r) => Object.assign({}, r, { target: target }));
   }
 
+  // Settings (another artboard) saves rooms, presets, the heater link and language in localStorage; follow them.
+  sharedSig() {
+    return ['cezanne.rooms', 'cezanne.presets', 'cezanne.lang', 'cezanne.linked'].map((k) => {
+      try { return window.localStorage.getItem(k) || ''; } catch (e) { return ''; }
+    }).join('|');
+  }
+
+  shared(rooms) {
+    const json = (k) => { try { return JSON.parse(window.localStorage.getItem(k)); } catch (e) { return null; } };
+    const out = {
+      presets: json('cezanne.presets') || {}
+    };
+    const linked = json('cezanne.linked');
+    if (linked && typeof linked === 'object') out.linked = linked;
+    try { const l = window.localStorage.getItem('cezanne.lang'); if (l) out.lang = l; } catch (e) { /* storage unavailable */ }
+    const names = json('cezanne.rooms');
+    if (Array.isArray(names) && names.length) {
+      out.rooms = names.map((n) => Object.assign({}, rooms.find((r) => r.id === n.id) || { target: 20, current: 19, on: false, heating: false }, { id: n.id, name: n.name }));
+    }
+    return out;
+  }
+
+  tick() {
+    const sig = this.sharedSig();
+    if (sig !== this.sig) {
+      this.sig = sig;
+      const s = this.shared(this.state.rooms);
+      s.sel = Math.max(0, Math.min(this.state.sel, (s.rooms || this.state.rooms).length - 1));
+      this.setState(s);
+    }
+  }
+
   componentDidMount() {
     this.simTimer = setInterval(() => this.simulate(), 5000);
     this.clockTimer = setInterval(() => this.setState({ now: Date.now() }), 15000);
+    this.sharedTimer = setInterval(() => this.tick(), 1000);
   }
 
   componentWillUnmount() {
     clearInterval(this.simTimer);
     clearInterval(this.clockTimer);
+    clearInterval(this.sharedTimer);
     this.stopRepeat();
   }
 
@@ -174,8 +213,12 @@ class Component extends DCLogic {
     return Object.assign({}, r, { heating: heating });
   }
 
+  // The heater (Radiateur Salon1) drives one room; the others have no heater and ignore every control.
+  isLinked(r) { return !!(this.state.linked || {})[r.id]; }
+
   simulate() {
     const rooms = this.state.rooms.map((r) => {
+      if (!this.isLinked(r)) return r;
       const e = this.evaluate(r);
       let c = e.current;
       if (e.heating) c += 0.1;
@@ -186,6 +229,7 @@ class Component extends DCLogic {
   }
 
   updateSel(fn) {
+    if (!this.isLinked(this.state.rooms[this.state.sel])) return;
     const rooms = this.state.rooms.map((r, i) => (i === this.state.sel ? this.evaluate(fn(r)) : r));
     this.setState({ rooms: rooms });
   }
@@ -208,27 +252,28 @@ class Component extends DCLogic {
   }
 
   preset(on, temp) {
-    const rooms = this.state.rooms.map((r) => this.evaluate(Object.assign({}, r, on ? { on: true, target: temp } : { on: false })));
+    const rooms = this.state.rooms.map((r) => (this.isLinked(r) ? this.evaluate(Object.assign({}, r, on ? { on: true, target: temp } : { on: false })) : r));
     this.setState({ rooms: rooms });
   }
 
   renderVals() {
-    const comfortT = this.props.comfortTemp ?? 21;
-    const ecoT = this.props.ecoTemp ?? 18;
-    const frostT = this.props.antiFreezeTemp ?? 7;
-    const awayT = this.props.awayTemp ?? 16;
+    const pr = this.state.presets || {};
+    const comfortT = pr.comfort ?? this.props.comfortTemp ?? 21;
+    const ecoT = pr.eco ?? this.props.ecoTemp ?? 18;
+    const frostT = 7;  // Anti-freeze is fixed by the heater
+    const awayT = pr.away ?? this.props.awayTemp ?? 16;
     const away = this.state.away !== null;
     const lang = (this.state.lang || this.props.language || 'en') === 'fr' ? 'fr' : 'en';
     const fr = lang === 'fr';
     const T = {
       en: { openSettings: 'Cezanne Control, open settings', wifiOn: 'Wi-Fi connected', rooms: 'Rooms', target: 'Target', lower: 'Lower target', raise: 'Raise target', presets: 'Presets', wholeHouse: 'Whole house',
             comfort: 'Comfort', eco: 'Eco', antiFreeze: 'Anti-freeze', allOff: 'All OFF', allComfort: 'All Comfort', allEco: 'All Eco', allAntiFreeze: 'All Anti-freeze',
-            heating: 'HEATING', idle: 'IDLE', off: 'OFF', now: 'Now', on: 'ON', turnOn: 'Turn on', turnOff: 'Turn off', heater: 'heater', setTo: 'set to', targetLc: 'target',
+            heating: 'HEATING', idle: 'IDLE', off: 'OFF', notLinked: 'NOT LINKED', now: 'Now', on: 'ON', turnOn: 'Turn on', turnOff: 'Turn off', heater: 'heater', setTo: 'set to', targetLc: 'target',
             away: 'Away', awayOn: 'Away · on', awayOnAria: 'Away mode on at {t}, tap when back home to restore', awayOffAria: 'Leaving the house: set all rooms to {t}',
             roomPreset: '{room}: {p} at {t}', allPreset: 'All rooms {p} at {t}' },
       fr: { openSettings: 'Cezanne Control, ouvrir les paramètres', wifiOn: 'Wi-Fi connecté', rooms: 'Pièces', target: 'Consigne', lower: 'Baisser la consigne', raise: 'Augmenter la consigne', presets: 'Préréglages', wholeHouse: 'Toute la maison',
             comfort: 'Confort', eco: 'Éco', antiFreeze: 'Hors-gel', allOff: 'Tout ARRÊT', allComfort: 'Tout Confort', allEco: 'Tout Éco', allAntiFreeze: 'Tout Hors-gel',
-            heating: 'CHAUFFE', idle: 'EN ATTENTE', off: 'ARRÊT', now: 'Actuel', on: 'MARCHE', turnOn: 'Allumer', turnOff: 'Éteindre', heater: 'chauffage', setTo: 'réglé sur', targetLc: 'consigne',
+            heating: 'CHAUFFE', idle: 'EN ATTENTE', off: 'ARRÊT', notLinked: 'NON RELIÉ', now: 'Actuel', on: 'MARCHE', turnOn: 'Allumer', turnOff: 'Éteindre', heater: 'chauffage', setTo: 'réglé sur', targetLc: 'consigne',
             away: 'Absent', awayOn: 'Absent · actif', awayOnAria: 'Mode absent actif à {t}, touchez au retour pour restaurer', awayOffAria: 'Départ de la maison : toutes les pièces à {t}',
             roomPreset: '{room} : {p} à {t}', allPreset: 'Toutes les pièces {p} à {t}' }
     }[lang];
@@ -236,10 +281,12 @@ class Component extends DCLogic {
     const rn = (r) => (fr ? (ROOM_FR[r.name] || r.name) : r.name);
     const fill = (tpl, o) => tpl.replace(/\{(\w+)\}/g, (m, k) => o[k]);
     const deg = (v) => (fr ? v.toFixed(1).replace('.', ',') : v.toFixed(1)) + '°';
-    const colourOf = (r) => (!r.on ? '#52525b' : r.heating ? '#fb923c' : '#60a5fa');
-    const stateOf = (r) => (!r.on ? T.off : r.heating ? T.heating : T.idle);
+    const lk = (r) => this.isLinked(r);
+    const colourOf = (r) => (!lk(r) || !r.on ? '#52525b' : r.heating ? '#fb923c' : '#60a5fa');
+    const stateOf = (r) => (!lk(r) ? T.notLinked : !r.on ? T.off : r.heating ? T.heating : T.idle);
     const sel = this.state.rooms[this.state.sel];
-    const frac = (sel.target - 5) / 25;
+    const selLinked = lk(sel);
+    const frac = selLinked ? (sel.target - 5) / 25 : 0;
     const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).format(new Date(this.state.now));
     const dtParts = new Intl.DateTimeFormat(fr ? 'fr-FR' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Europe/Paris' }).formatToParts(new Date(this.state.now));
     const dp = {};
@@ -252,25 +299,25 @@ class Component extends DCLogic {
       dateTime: dateTime,
       rooms: this.state.rooms.map((r, i) => ({
         name: rn(r),
-        current: deg(r.current),
-        target: deg(r.target),
+        current: lk(r) ? deg(r.current) : '--',
+        sub: lk(r) ? T.target + ' ' + deg(r.target) + 'C' : T.notLinked,
         bg: i === this.state.sel ? '#343a4d' : '#25262b',
         pressed: i === this.state.sel ? 'true' : 'false',
-        aria: rn(r) + ', ' + deg(r.current) + ', ' + T.targetLc + ' ' + deg(r.target) + ', ' + stateOf(r).toLowerCase(),
-        isOff: !r.on,
-        isOn: r.on,
+        aria: lk(r) ? rn(r) + ', ' + deg(r.current) + ', ' + T.targetLc + ' ' + deg(r.target) + ', ' + stateOf(r).toLowerCase() : rn(r) + ', ' + T.notLinked.toLowerCase(),
+        isOff: !lk(r) || !r.on,
+        isOn: lk(r) && r.on,
         flame: r.heating ? '#fb923c' : '#60a5fa',
-        tempColor: r.on ? '#ededed' : '#a1a1aa',
+        tempColor: lk(r) && r.on ? '#ededed' : '#a1a1aa',
         select: () => { if (this.listMoved) { this.listMoved = false; return; } this.setState({ sel: i }); }
       })),
       t: T,
       selName: rn(sel),
-      selTarget: sel.on ? deg(sel.target) : T.off,
-      selState: sel.on ? stateOf(sel) : '',
-      selCurrent: T.now + ' ' + deg(sel.current),
+      selTarget: !selLinked ? '--' : sel.on ? deg(sel.target) : T.off,
+      selState: !selLinked ? T.notLinked : sel.on ? stateOf(sel) : '',
+      selCurrent: selLinked ? T.now + ' ' + deg(sel.current) : '',
       selOn: sel.on ? 'true' : 'false',
       dialColor: colourOf(sel),
-      targetColor: sel.on ? '#ffffff' : '#a1a1aa',
+      targetColor: selLinked && sel.on ? '#ffffff' : '#a1a1aa',
       dash: (frac * 100).toFixed(1) + ' 100',
       knobX: (125 + 78 * Math.cos((139.15 + 261.7 * frac) * Math.PI / 180)).toFixed(2),
       knobY: (73.98 + 78 * Math.sin((139.15 + 261.7 * frac) * Math.PI / 180)).toFixed(2),
@@ -296,7 +343,7 @@ class Component extends DCLogic {
         if (this.listMoved) d.el.scrollTop = d.top - dy;
       },
       listUp: () => { this.listDrag = null; },
-      dialAria: rn(sel) + ' ' + T.setTo + ' ' + deg(sel.target) + ', ' + stateOf(sel).toLowerCase() + ', ' + T.now.toLowerCase() + ' ' + deg(sel.current),
+      dialAria: !selLinked ? rn(sel) + ', ' + T.notLinked.toLowerCase() : rn(sel) + ' ' + T.setTo + ' ' + deg(sel.target) + ', ' + stateOf(sel).toLowerCase() + ', ' + T.now.toLowerCase() + ' ' + deg(sel.current),
       pillLabel: sel.on ? T.off : T.on,
       pillAria: (sel.on ? T.turnOff : T.turnOn) + ' ' + T.heater + ' ' + rn(sel),
       pillBg: sel.on ? 'transparent' : '#ededed',
@@ -325,7 +372,7 @@ class Component extends DCLogic {
       toggleAway: () => {
         if (this.state.away === null) {
           const saved = this.state.rooms.map((r) => ({ on: r.on, target: r.target }));
-          const rooms = this.state.rooms.map((r) => this.evaluate(Object.assign({}, r, { on: true, target: awayT })));
+          const rooms = this.state.rooms.map((r) => (this.isLinked(r) ? this.evaluate(Object.assign({}, r, { on: true, target: awayT })) : r));
           this.setState({ away: saved, rooms: rooms });
         } else {
           const saved = this.state.away;

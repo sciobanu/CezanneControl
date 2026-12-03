@@ -12,6 +12,9 @@
 #include <time.h>
 #include "assets.h"
 #include "heater.h"
+#include "settings.h"
+#include "keyboard.h"
+#include "wifi_flow.h"
 
 namespace ui {
 
@@ -27,27 +30,31 @@ const uint32_t C_WHITE = 0xffffff, C_GREEN = 0x22c55e, C_CONTROL = 0xc4c4cc;
 // sensor: a room temperature source is configured. Without one, "Now" is hidden (the Tuya heaters
 // report no room temperature) and the card shows the target.
 // targetKnown: false after a mode change until the heater reports that mode's stored target.
+// linked: Radiateur Salon1 drives this room (at most one room); other rooms have no heater.
 struct Room {
-  const char *en, *fr; float target; bool on; HMode mode; bool online, valid, sensor; float current;
+  uint8_t id; bool linked; float target; bool on; HMode mode; bool online, valid, sensor; float current;
   bool targetKnown; char modeDp[14];
 };
-Room rooms[] = {
-  {"Living room", "Salon", 21.0f, false, HMode::Unknown, false, false, false, 0},
-};
-const int NROOMS = sizeof(rooms) / sizeof(rooms[0]);
+Settings cfg;                 // rooms, link, presets, Wi-Fi; the platform loads it, then calls syncRooms()
+bool settingsChanged = false; // platform persists cfg when set
+bool pollRequested = false;   // the link moved: platform asks the cloud for an immediate poll
+Room rooms[MAX_ROOMS];
+int nrooms = 0;
 
-enum Screen { MAIN, SETTINGS };
+enum Screen { MAIN, SETTINGS, S_ROOMS, S_HEATER, S_PRESETS, S_WIFI, S_ABOUT };
 Screen screen = MAIN;
 bool fr = false;          // language
 int sel = 0;              // selected room
 bool away = false;        // Away mode active (heater in Eco); platform persists away/awayOn/awayDp
 bool awayOn = false;      // switch before Away
 char awayDp[14] = "";     // raw mode DP before Away (keeps programme modes p1/p2/p3/prog)
+float awayT = 0;          // target before Away, only when that mode was Eco (0 = not restored)
 bool awayChanged = false; // platform persists the Away state when set
 float listScroll = 0;     // room list scroll offset (px)
 bool dirty = true;
 bool langChanged = false; // platform persists the language when set
 bool retryRequested = false;
+bool scanRequested = false;  // Wi-Fi screen: platform starts a scan
 uint32_t retryUntil = 0;  // "Reconnecting…" shown until this millis()
 int retryAttempts = 0;
 
@@ -59,35 +66,44 @@ uint32_t lastTouch = 0;                    // millis() of the last touch-down, f
 bool holdTemp = false;                     // finger on the dial / ±: hold temp_set until it lifts
 
 // environment from the platform, set before draw()
-struct Env { bool offline; bool timeValid; struct tm t; const char *ssid; uint32_t now; };
+// test: result of the Heater connection Test button (platform-driven)
+enum TestState : uint8_t { T_IDLE, T_RUNNING, T_OK, T_FAIL };
+// scan: the cleaned scan list (pickNetworks); wifiPhase: the connect attempt of the Wi-Fi screen
+struct ScanList { Net nets[6]; int n; bool scanning, failed; };
+struct Env { bool offline; bool timeValid; struct tm t; const char *ssid; uint32_t now; TestState test;
+             ScanList scan; WifiPhase wifiPhase; bool wifiConnected; };
 Env env;
 
 // ---------------- strings ----------------
 struct Lang {
   const char *target, *comfort, *eco, *antiFreeze, *allOff, *allComfort, *allEco, *allAntiFreeze;
   const char *heating, *idle, *off, *now, *on, *away, *awayOn;
-  const char *settings, *language, *roomsS, *heater, *presets, *wifi, *display, *about;
-  const char *phRooms, *phHeater, *phPresets, *phWifi, *phDisplay, *phAbout;
+  const char *settings, *language, *roomsS, *heater, *presets, *wifi, *about;
   const char *nwTitle, *cantReach, *nwBody, *wifiSettings, *retry, *reconnecting, *trying, *autoRetry, *still;
   const char *mComfort, *mEco, *mAntiFreeze, *mProg, *offline, *tuyaOk, *tuyaErr, *tuyaNone, *tuyaStarting;
+  const char *notLinked;
 };
 const Lang EN = {"Target", "Comfort", "Eco", "Anti-freeze", "All OFF", "All Comfort", "All Eco", "All Anti-freeze",
   "HEATING", "IDLE", "OFF", "Now", "ON", "Away", "Away · on",
-  "Settings", "Language", "Rooms", "Heater connection", "Preset temperatures", "Wi-Fi", "Display", "About",
-  "[ROOM NAMES]", "[NOT SET UP]", "[4 PRESETS]", "[NETWORK NAME]", "[BRIGHTNESS / SLEEP]", "[DEVICE / VERSION]",
+  "Settings", "Language", "Rooms", "Heater connection", "Preset temperatures", "Wi-Fi", "About",
   "No Wi-Fi connection", "Can't reach", "Heater commands can't be sent until the connection is back.", "Wi-Fi settings",
   "Retry now", "Reconnecting…", "Trying to connect…", "Retrying automatically every 30 s.", "Still offline. Retrying automatically every 30 s.",
-  "COMFORT", "ECO", "ANTI-FREEZE", "PROGRAMME", "OFFLINE", "Tuya · OK", "Tuya · error", "Tuya · not set up", "Tuya · connecting…"};
+  "COMFORT", "ECO", "ANTI-FREEZE", "PROGRAMME", "OFFLINE", "Tuya · OK", "Tuya · error", "Tuya · not set up", "Tuya · connecting…",
+  "NOT LINKED"};
 const Lang FR = {"Consigne", "Confort", "Éco", "Hors-gel", "Tout ARRÊT", "Tout Confort", "Tout Éco", "Tout Hors-gel",
   "CHAUFFE", "EN ATTENTE", "ARRÊT", "Actuel", "MARCHE", "Absent", "Absent · actif",
-  "Paramètres", "Langue", "Pièces", "Connexion chauffage", "Températures préréglées", "Wi-Fi", "Écran", "À propos",
-  "[NOMS DES PIÈCES]", "[NON CONFIGURÉ]", "[4 PRÉRÉGLAGES]", "[NOM DU RÉSEAU]", "[LUMINOSITÉ / VEILLE]", "[APPAREIL / VERSION]",
+  "Paramètres", "Langue", "Pièces", "Connexion chauffage", "Températures préréglées", "Wi-Fi", "À propos",
   "Pas de connexion Wi-Fi", "Impossible de joindre", "Les commandes de chauffage ne peuvent pas être envoyées tant que la connexion n’est pas rétablie.",
   "Paramètres Wi-Fi", "Réessayer", "Reconnexion…", "Tentative de connexion…", "Nouvel essai automatique toutes les 30 s.",
   "Toujours hors ligne. Nouvel essai automatique toutes les 30 s.",
-  "CONFORT", "ÉCO", "HORS-GEL", "PROGRAMME", "HORS LIGNE", "Tuya · OK", "Tuya · erreur", "Tuya · non configuré", "Tuya · connexion…"};
+  "CONFORT", "ÉCO", "HORS-GEL", "PROGRAMME", "HORS LIGNE", "Tuya · OK", "Tuya · erreur", "Tuya · non configuré", "Tuya · connexion…",
+  "NON RELIÉ"};
 inline const Lang &L() { return fr ? FR : EN; }
-inline const char *roomName(const Room &r) { return fr ? r.fr : r.en; }
+inline const char *roomName(const Room &r) {
+  int k = roomIndex(cfg, r.id);
+  return k < 0 ? "" : roomLabel(cfg.rooms[k].name, fr);
+}
+inline int linkedIndex() { for (int i = 0; i < nrooms; i++) if (rooms[i].linked) return i; return -1; }
 
 // ---------------- pixel engine ----------------
 uint16_t *fb;
@@ -171,12 +187,18 @@ void icon(const Icon &ic, float x, float y, uint32_t c) {
 }
 
 // ---------------- text ----------------
+// Decodes one character; malformed input (e.g. a Latin-1 SSID from a scan) gives '?' and never
+// steps over the terminating NUL.
 uint32_t utf8(const char *&s) {
   uint8_t c = *s++;
   if (c < 0x80) return c;
-  if ((c & 0xE0) == 0xC0) { uint32_t v = (c & 0x1F) << 6; v |= (*s++ & 0x3F); return v; }
-  if ((c & 0xF0) == 0xE0) { uint32_t v = (c & 0x0F) << 12; v |= (*s++ & 0x3F) << 6; v |= (*s++ & 0x3F); return v; }
-  s += 3; return '?';
+  int k = (c & 0xE0) == 0xC0 ? 1 : (c & 0xF0) == 0xE0 ? 2 : (c & 0xF8) == 0xF0 ? 3 : 0;
+  uint32_t v = c & (0x3F >> k);
+  for (int i = 0; i < k; i++) {
+    if (((uint8_t)*s & 0xC0) != 0x80) return '?';
+    v = (v << 6) | (*s++ & 0x3F);
+  }
+  return k == 0 || k == 3 ? '?' : v;  // the fonts have no 4-byte characters
 }
 const Glyph *glyph(const Font &f, uint32_t cp) {
   int lo = 0, hi = f.n - 1;
@@ -220,9 +242,10 @@ void deg(char *b, float v) {  // "22.0°" / "22,0°"
   sprintf(b, "%.1f°", v);
   if (fr) { char *p = strchr(b, '.'); if (p) *p = ','; }
 }
-inline bool live(const Room &r) { return r.valid && r.online; }
+inline bool live(const Room &r) { return r.linked && r.valid && r.online; }
 uint32_t colourOf(const Room &r) { return live(r) && r.on ? C_ORANGE : C_OFF; }
 const char *stateOf(const Room &r) {
+  if (!r.linked) return L().notLinked;
   if (!r.valid) return "…";
   if (!r.online) return L().offline;
   if (!r.on) return L().off;
@@ -237,11 +260,28 @@ const char *stateOf(const Room &r) {
 // Dial centre: OFF instead of the target while the heater is reachable and off (state line then blank).
 inline bool dialOff(const Room &r) { return live(r) && !r.on; }
 const char *dialText(const Room &r, char *b, size_t n) {
-  if (dialOff(r)) snprintf(b, n, "%s", L().off);
+  if (!r.linked) snprintf(b, n, "--");  // no heater: no target to show
+  else if (dialOff(r)) snprintf(b, n, "%s", L().off);
   else { char t[16]; deg(t, r.target); snprintf(b, n, "%s", t); }
   return b;
 }
 const char *dialState(const Room &r) { return dialOff(r) ? "" : stateOf(r); }
+
+// Copies s into out, cut with "…" so it fits maxW px; returns the width drawn.
+float fitText(const Font &f, const char *s, float maxW, char *out, size_t n) {
+  copyUtf8(out, s, n);
+  if (textW(f, out) <= maxW) return textW(f, out);
+  size_t len = strlen(out);
+  char t[96];
+  while (len > 0) {
+    do len--; while (len > 0 && ((unsigned char)out[len] & 0xC0) == 0x80);
+    out[len] = 0;
+    snprintf(t, sizeof t, "%s…", out);
+    if (textW(f, t) <= maxW) break;
+  }
+  copyUtf8(out, len ? t : "…", n);
+  return textW(f, out);
+}
 
 // ---------------- actions (optimistic: the panel shows the change at once) ----------------
 void issue(Cmd c) { c.id = ++cmdIssued; if (onCommand) onCommand(c); }
@@ -256,16 +296,21 @@ void setMode(Room &r, const char *dp) {  // the new mode's target is unknown unt
 const char *connText(CloudStatus c) {
   return c == CS_OK ? L().tuyaOk : c == CS_ERROR ? L().tuyaErr : c == CS_STARTING ? L().tuyaStarting : L().tuyaNone;
 }
+// temp_set always travels in its own command, after the mode (a mode change resets the target).
+void setPresetTemp(Room &r, int t10) { issue(cmdInt("temp_set", t10)); r.target = t10 / 10.0f; r.targetKnown = true; }
+// Preset = mode, then the preset temperature from Settings (Anti-freeze: mode only, fixed 7 °C).
 void presetRoom(Room &r, HMode m) {
   if (!live(r)) return;
   manual();
   if (!r.on) setOn(r, true);
-  setMode(r, dpFromMode(m));  // the target follows with the next heater state (each mode keeps its own)
+  setMode(r, dpFromMode(m));
+  if (m == HMode::Comfort) setPresetTemp(r, cfg.preset[P_COMFORT]);
+  else if (m == HMode::Eco) setPresetTemp(r, cfg.preset[P_ECO]);
 }
 void preset(HMode m) { presetRoom(rooms[sel], m); }
-void allPreset(HMode m) { for (int i = 0; i < NROOMS; i++) presetRoom(rooms[i], m); }
+void allPreset(HMode m) { for (int i = 0; i < nrooms; i++) presetRoom(rooms[i], m); }
 void togglePower() { Room &r = rooms[sel]; if (!live(r)) return; manual(); setOn(r, !r.on); }
-void allOff() { for (int i = 0; i < NROOMS; i++) if (live(rooms[i])) { manual(); setOn(rooms[i], false); } }
+void allOff() { for (int i = 0; i < nrooms; i++) if (live(rooms[i])) { manual(); setOn(rooms[i], false); } }
 void setTarget(float t) {
   Room &r = rooms[sel];
   float lo, hi;
@@ -278,18 +323,23 @@ void setTarget(float t) {
   issue(cmdInt("temp_set", tempDp(t)));
 }
 void step(float d) { setTarget(rooms[sel].target + d); }
-// Away: heater to Eco (switched on if needed); Away again restores the switch and mode from before.
+// Away: heater to Eco at the Away preset (switched on if needed); Away again restores the switch and mode
+// from before, and Eco's own target when the heater was in Eco (the only case where it is known).
 void toggleAway() {
-  Room &r = rooms[0];
-  if (!live(r)) return;
+  int k = linkedIndex();
+  if (k < 0 || !live(rooms[k])) return;
+  Room &r = rooms[k];
   if (!away) {
     awayOn = r.on;
     const char *cur = r.modeDp[0] ? r.modeDp : dpFromMode(r.mode);
     strncpy(awayDp, cur ? cur : "", sizeof awayDp - 1);
+    awayT = r.mode == HMode::Eco && r.targetKnown ? r.target : 0;
     if (!r.on) setOn(r, true);
     setMode(r, dpFromMode(HMode::Eco));
+    setPresetTemp(r, cfg.preset[P_AWAY]);
   } else {
-    if (awayDp[0]) setMode(r, awayDp);
+    if (!strcmp(awayDp, dpFromMode(HMode::Eco))) { if (awayT > 0) setPresetTemp(r, tempDp(awayT)); }
+    else if (awayDp[0]) setMode(r, awayDp);
     if (!awayOn) setOn(r, false);
   }
   away = !away;
@@ -299,14 +349,43 @@ void toggleAway() {
 // A heater state from the cloud. Ignored while a panel command is still on its way (it would show the
 // old value); a change made elsewhere (app, heater buttons) while Away is on ends Away.
 void applyHeater(const HeaterState &s) {
-  if (s.cmdDone < cmdIssued) return;
-  Room &r = rooms[0];
+  int k = linkedIndex();
+  if (s.cmdDone < cmdIssued || k < 0) return;
+  Room &r = rooms[k];
   r.valid = s.valid; r.online = s.online;
   if (s.valid) {
     r.on = s.on; r.mode = s.mode; r.target = s.target; r.targetKnown = true;
     strncpy(r.modeDp, s.modeDp, sizeof r.modeDp - 1);
   }
   if (away && s.valid && s.online && (!s.on || s.mode != HMode::Eco)) { away = false; awayChanged = true; }
+  dirty = true;
+}
+
+// Rebuilds rooms[] from cfg (after load or any Settings change). Heater state stays with its room id;
+// a room that loses the link is cleared; a link change ends Away (without restoring) and asks for a poll.
+void syncRooms() {
+  Room old[MAX_ROOMS];
+  int oldN = nrooms;
+  memcpy(old, rooms, sizeof old);
+  uint8_t selId = oldN ? old[sel].id : 0;
+  int ol = linkedIndex();
+  uint8_t oldLink = ol < 0 ? 0 : old[ol].id;
+  nrooms = cfg.n;
+  for (int i = 0; i < nrooms; i++) {
+    Room r = {cfg.rooms[i].id, false, 21.0f, false, HMode::Unknown, false, false, false, 0, false, ""};
+    for (int j = 0; j < oldN; j++) if (old[j].id == r.id) { r = old[j]; break; }
+    r.linked = r.id == cfg.link;
+    if (!r.linked || r.id != oldLink) {  // newly linked or not linked: no heater state yet
+      r.valid = r.online = r.on = r.targetKnown = false; r.mode = HMode::Unknown; r.modeDp[0] = 0;
+    }
+    rooms[i] = r;
+  }
+  if (oldN && cfg.link != oldLink) {
+    if (away) { away = false; awayChanged = true; }
+    if (cfg.link) pollRequested = true;
+  }
+  sel = 0;
+  for (int i = 0; i < nrooms; i++) if (rooms[i].id == selId) sel = i;
   dirty = true;
 }
 
@@ -337,12 +416,12 @@ const float CTRL_CY = 331.5f;
 const float PRESET_Y = 369, PRESET_H = 44;
 const float NAV_Y = 426, NAV_H = 50;  // nav 421..480, border at 421
 
-Rect rPill, rPreset[3], rRetry, rWifiSet, rLang[2];
+Rect rPill, rPreset[3], rRetry, rWifiSet;
 float minusCX, plusCX;
 const Rect rLogo = {12, 3, 160, 44};
 const Rect rBack = {12, 3, 44, 44};
 
-float listMax() { float m = NROOMS * CARD_H + (NROOMS - 1) * CARD_GAP - (BODY_BOT - BODY_TOP); return m > 0 ? m : 0; }
+float listMax() { float m = nrooms * CARD_H + (nrooms - 1) * CARD_GAP - (BODY_BOT - BODY_TOP); return m > 0 ? m : 0; }
 
 // ---------------- header ----------------
 void header(bool wifiOk) {
@@ -360,20 +439,23 @@ void header(bool wifiOk) {
 
 // ---------------- main screen ----------------
 void drawMain() {
+  if (listScroll > listMax()) listScroll = listMax();  // the room list may have shrunk
   header(true);
   char b[64], b2[16];
   // room list (clipped to the list viewport)
   clipY0 = (int)BODY_TOP; clipY1 = (int)BODY_BOT;
-  for (int i = 0; i < NROOMS; i++) {
+  for (int i = 0; i < nrooms; i++) {
     const Room &r = rooms[i];
     float y = BODY_TOP + i * (CARD_H + CARD_GAP) - listScroll;
     if (y > BODY_BOT || y + CARD_H < BODY_TOP) continue;
     rrect(LIST_X, y, CARD_W, CARD_H, 10, true, i == sel ? C_CARDSEL : C_CARD);
     float x = LIST_X + 12;
-    text(F_R13, x, y + 16.5f + 0.3715f * 13, roomName(r), C_TEXT);
+    char nm[64];
+    fitText(F_R13, roomName(r), CARD_W - 12 - 12 - 15 - 6, nm, sizeof nm);
+    text(F_R13, x, y + 16.5f + 0.3715f * 13, nm, C_TEXT);
     if (!live(r) || !r.on) icon(I_pow15, LIST_X + CARD_W - 12 - 15, y + 9, C_LABEL);
     else icon(I_flame15, LIST_X + CARD_W - 12 - 15, y + 9, C_ORANGE);
-    deg(b, r.sensor ? r.current : r.target);
+    if (r.linked) deg(b, r.sensor ? r.current : r.target); else snprintf(b, sizeof b, "--");
     text(F_B22, x, y + 30.54f + 0.946f * 22, b, live(r) && r.on ? C_TEXT : C_LABEL);
     deg(b2, r.target);
     if (r.sensor) snprintf(b, sizeof b, "%s %sC", L().target, b2);
@@ -390,7 +472,9 @@ void drawMain() {
 
   // right section
   const Room &r = rooms[sel];
-  textC(F_M20, 20, SEC_CX, BODY_TOP + lineH(20) / 2, roomName(r), C_TEXT);
+  char nm[64];
+  fitText(F_M20, roomName(r), 260, nm, sizeof nm);
+  textC(F_M20, 20, SEC_CX, BODY_TOP + lineH(20) / 2, nm, C_TEXT);
   uint32_t col = colourOf(r);
   float frac = (r.target - 5) / 25;
   float hw = 4.5f * DIAL_K;
@@ -463,22 +547,89 @@ void drawMain() {
   }
 }
 
-// ---------------- settings screen ----------------
-void drawSettings() {
+// ---------------- settings screens ----------------
+struct SLang {
+  const char *roomsN, *addRoom, *newRoom, *tuyaCloud, *test, *testing, *okStatus, *perRoom, *linked, *notLinkedBtn;
+  const char *away, *reset, *fixed, *presetHint;
+  const char *connected, *connecting, *scan, *scanning, *password, *cancel, *connect, *current, *secured, *open, *couldnt;
+  const char *device, *screenL, *firmware, *heaters, *source, *restart, *restarting, *roomNameT, *ok, *space;
+  const char *notConnected, *scanFailed;
+};
+const SLang SEN = {"%d rooms", "Add room", "Room %d", "Tuya cloud", "Test", "Testing…", "Connected · %d of %d rooms linked",
+  "HEATER PER ROOM", "Linked", "Not linked",
+  "Away", "Reset to defaults", "fixed", "Applied the next time you choose a preset.",
+  "Connected · signal strong", "Connecting…", "Scan", "Scanning…", "Password for %s", "Cancel", "Connect", "Connected",
+  "Secured", "Open", "Couldn't connect to %s",
+  "Device", "Screen", "Firmware", "Heaters", "Source", "Restart panel", "Restarting…", "Room name", "OK", "space",
+  "Not connected", "Scan failed"};
+const SLang SFR = {"%d pièces", "Ajouter une pièce", "Pièce %d", "Cloud Tuya", "Tester", "Test en cours…",
+  "Connecté · %d pièces sur %d reliées", "CHAUFFAGE PAR PIÈCE", "Relié", "Non relié",
+  "Absent", "Valeurs par défaut", "fixe", "Appliqué au prochain choix de préréglage.",
+  "Connecté · signal fort", "Connexion…", "Chercher", "Recherche…", "Mot de passe pour %s", "Annuler", "Connecter", "Connecté",
+  "Sécurisé", "Ouvert", "Connexion impossible à %s",
+  "Appareil", "Écran", "Logiciel", "Chauffages", "Code source", "Redémarrer", "Redémarrage…", "Nom de la pièce", "OK", "espace",
+  "Non connecté", "Échec de la recherche"};
+inline const SLang &S() { return fr ? SFR : SEN; }
+
+// Touch areas registered while a settings screen or the keyboard is drawn (taps act on release).
+enum Act : uint8_t { A_NONE, A_BACK, A_LANG, A_OPEN, A_ROOM_EDIT, A_ROOM_DEL, A_ROOM_ADD, A_TEST, A_LINK,
+  A_PRESET_MINUS, A_PRESET_PLUS, A_PRESET_RESET, A_RESTART,
+  A_KB_KEY, A_KB_SHIFT, A_KB_PAGE, A_KB_SPACE, A_KB_BKSP, A_KB_OK, A_KB_CANCEL, A_KB_SHOW, A_WIFI_SCAN, A_WIFI_NET };
+struct Hit { Rect r; uint8_t act; int arg; };
+Hit hits[64];
+int nhits = 0;
+void addHit(float x, float y, float w, float h, int act, int arg = 0) {
+  float y0 = y < clipY0 ? clipY0 : y, y1 = y + h > clipY1 ? clipY1 : y + h;  // only the visible part
+  if (y1 <= y0 || nhits >= 64) return;
+  hits[nhits++] = {{x, y0, w, y1 - y0}, (uint8_t)act, arg};
+}
+const Rect *hitRect(int act, int arg = 0) {
+  for (int i = 0; i < nhits; i++) if (hits[i].act == act && hits[i].arg == arg) return &hits[i].r;
+  return nullptr;
+}
+int hitAt(int x, int y, int &arg) {
+  for (int i = nhits - 1; i >= 0; i--) if (hits[i].r.in(x, y, 2)) { arg = hits[i].arg; return hits[i].act; }
+  return A_NONE;
+}
+
+Keyboard kb;
+bool kbOpen = false;
+enum KbFor : uint8_t { KB_ROOM, KB_PASS };
+KbFor kbFor = KB_ROOM;
+uint8_t kbRoom = 0;
+bool testRequested = false, restartRequested = false;
+const char *FW_VERSION = "1.0";
+float pane = 0, paneMax = 0;  // scroll of the current settings sub-screen
+const float PANE_TOP = 51;
+
+void outlinedPill(float x, float y, float w, float h, const Font &f, float size, const char *s, bool enabled) {
+  rrect(x, y, w, h, h / 2, false, 0, 1.5f, C_BORDER);
+  textC(f, size, x + w / 2, y + h / 2, s, enabled ? C_TEXT : C_OFF);
+}
+
+void subHeader(const char *title) {
   circle(34, HDR_CY, 22, false, 0, 1.5f, C_BORDER);
-  icon(I_back20, 24, 15, C_ORANGE);  // the design's link colour (currentColor of <a>)
-  text(F_B16, 66, midBase(HDR_CY, 16), L().settings, C_TEXT, 0.32f);
+  icon(I_back20, 24, 15, C_TEXT);
+  text(F_B16, 66, midBase(HDR_CY, 16), title, C_TEXT, 0.32f);
   hline(12, 468, 50, C_LINE);
-  const Icon *ic[7] = {&I_setGlobe20, &I_setRooms20, &I_setFlame20, &I_setSliders20, &I_setWifi20, &I_setSun20, &I_setInfo20};
-  const char *lab[7] = {L().language, L().roomsS, L().heater, L().presets, L().wifi, L().display, L().about};
-  const char *ph[7] = {nullptr, L().phRooms, connText(cloudStatus), L().phPresets, L().phWifi, L().phDisplay, L().phAbout};
-  for (int i = 0; i < 7; i++) {
-    float top = 59 + 58 * i, cy = top + 26;
-    rrect(12, top, 456, 52, 10, true, C_CARD);
-    icon(*ic[i], 26, cy - 10, C_LABEL);
-    text(F_R15, 58, midBase(cy, 15), lab[i], C_TEXT);
-    if (ph[i]) { text(F_R13, 454 - textW(F_R13, ph[i]), midBase(cy, 13), ph[i], C_LABEL); continue; }
-    // language segmented control
+  addHit(12, 3, 44, 44, A_BACK);
+}
+
+void presetSummary(char *b, size_t n) {
+  char c[16], e[16], a[16];
+  deg(c, cfg.preset[P_COMFORT] / 10.0f); deg(e, cfg.preset[P_ECO] / 10.0f); deg(a, 7.0f);
+  snprintf(b, n, "%s · %s · %s", c, e, a);
+}
+
+void drawSettingsList() {
+  subHeader(L().settings);
+  const float top0 = 59;
+  // language row with its segmented control
+  {
+    float cy = top0 + 26;
+    rrect(12, top0, 456, 52, 10, true, C_CARD);
+    icon(I_setGlobe20, 26, cy - 10, C_LABEL);
+    text(F_R15, 58, midBase(cy, 15), L().language, C_TEXT);
     const char *opt[2] = {"English", "Français"};
     float bw[2] = {28 + textW(F_M14, opt[0]), 28 + textW(F_M14, opt[1])};
     float cw = 6 + bw[0] + 4 + bw[1], cx = 462 - cw;
@@ -486,12 +637,301 @@ void drawSettings() {
     float bx = cx + 3;
     for (int k = 0; k < 2; k++) {
       bool on = (k == 1) == fr;
-      rLang[k] = {bx, cy - 20, bw[k], 40};
       if (on) rrect(bx, cy - 20, bw[k], 40, 20, true, C_TEXT);
       text(F_M14, bx + 14, midBase(cy, 14), opt[k], on ? C_BG : C_LABEL);
+      addHit(bx, cy - 20, bw[k], 40, A_LANG, k);
       bx += bw[k] + 4;
     }
   }
+  const Icon *ic[5] = {&I_setRooms20, &I_setFlame20, &I_setSliders20, &I_setWifi20, &I_setInfo20};
+  const char *lab[5] = {L().roomsS, L().heater, L().presets, L().wifi, L().about};
+  const Screen to[5] = {S_ROOMS, S_HEATER, S_PRESETS, S_WIFI, S_ABOUT};
+  char v[5][64], fit[64];
+  snprintf(v[0], 64, S().roomsN, nrooms);
+  snprintf(v[1], 64, "%s", connText(cloudStatus));
+  presetSummary(v[2], 64);
+  snprintf(v[3], 64, "%s", env.ssid ? env.ssid : "");
+  snprintf(v[4], 64, "ESP32-S3");
+  for (int i = 0; i < 5; i++) {
+    float top = top0 + 58 * (i + 1), cy = top + 26;
+    rrect(12, top, 456, 52, 10, true, C_CARD);
+    icon(*ic[i], 26, cy - 10, C_LABEL);
+    float lx = text(F_R15, 58, midBase(cy, 15), lab[i], C_TEXT);
+    float vw = fitText(F_R13, v[i], 430 - (lx + 12), fit, sizeof fit);
+    text(F_R13, 430 - vw, midBase(cy, 13), fit, C_LABEL);
+    icon(I_chev16, 442, cy - 8, C_LABEL);
+    addHit(12, top, 456, 52, A_OPEN, to[i]);
+  }
+}
+
+// Sub-screen content scrolls: draw at y - pane, clipped below the header; returns the drawing origin.
+float paneBegin() { clipY0 = (int)PANE_TOP; clipY1 = H; return 59 - pane; }
+void paneEnd(float contentBottom) {
+  float m = contentBottom + pane + 8 - H;
+  paneMax = m > 0 ? m : 0;
+  if (pane > paneMax) pane = paneMax;
+  clipY0 = 0; clipY1 = H;
+}
+
+void drawRooms() {
+  subHeader(L().roomsS);
+  float y = paneBegin();
+  char fit[64];
+  for (int i = 0; i < cfg.n; i++, y += 58) {
+    float cy = y + 26;
+    rrect(12, y, 456, 52, 10, true, C_CARD);
+    icon(I_rooms18, 26, cy - 9, C_LABEL);
+    rrect(52, cy - 20, 360, 40, 8, true, C_BG, 1.5f, C_LINE);
+    fitText(F_R15, roomLabel(cfg.rooms[i].name, fr), 336, fit, sizeof fit);
+    text(F_R15, 63, midBase(cy, 15), fit, C_TEXT);
+    addHit(52, cy - 20, 360, 40, A_ROOM_EDIT, i);
+    bool canDel = cfg.n > 1;
+    icon(I_trash18, 433, cy - 9, canDel ? C_LABEL : C_OFF);
+    if (canDel) addHit(420, cy - 22, 44, 44, A_ROOM_DEL, i);
+  }
+  bool full = cfg.n >= MAX_ROOMS;
+  rrect(12, y, 456, 44, 10, false, 0, 1.5f, C_BORDER);
+  float tw = textW(F_R14, S().addRoom), x0 = 240 - (tw + 24) / 2;
+  icon(I_plus16, x0, y + 14, full ? C_OFF : C_TEXT);
+  text(F_R14, x0 + 24, midBase(y + 22, 14), S().addRoom, full ? C_OFF : C_TEXT);
+  if (!full) addHit(12, y, 456, 44, A_ROOM_ADD);
+  paneEnd(y + 44);
+}
+
+void drawHeater() {
+  subHeader(L().heater);
+  float y = paneBegin();
+  // status card
+  float cy = y + 30;
+  rrect(12, y, 456, 60, 10, true, C_CARD);
+  bool none = cloudStatus == CS_NONE, running = env.test == T_RUNNING;
+  bool bad = !none && !running && (env.test == T_FAIL || cloudStatus == CS_ERROR || cloudStatus == CS_STARTING);
+  char st[80];
+  int nl = linkedIndex() >= 0 ? 1 : 0;
+  if (none) snprintf(st, sizeof st, "%s", L().tuyaNone);
+  else if (running) snprintf(st, sizeof st, "%s", S().testing);
+  else if (bad) snprintf(st, sizeof st, "%s", cloudStatus == CS_STARTING && env.test != T_FAIL ? L().tuyaStarting : L().tuyaErr);
+  else snprintf(st, sizeof st, S().okStatus, nl, nrooms);
+  circle(31, cy, 5, true, none ? C_OFF : (running || bad) ? C_ORANGE : C_GREEN);
+  text(F_R15, 48, midBase(cy - 9, 15), S().tuyaCloud, C_TEXT);
+  text(F_R12, 48, midBase(cy + 10, 12), st, C_LABEL);
+  bool canTest = !none && !running;
+  float bw = 28 + textW(F_R13, S().test);
+  outlinedPill(462 - bw, cy - 20, bw, 40, F_R13, 13, S().test, canTest);
+  if (canTest) addHit(462 - bw, cy - 20, bw, 40, A_TEST);
+  y += 60 + 6 + 8;
+  text(F_M12, 14, topBase(y, 12), S().perRoom, C_LABEL, 0.96f);
+  y += lineH(12) + 2 + 6;
+  char fit[64];
+  for (int i = 0; i < nrooms; i++, y += 54) {
+    float rcy = y + 24;
+    rrect(12, y, 456, 48, 10, true, C_CARD);
+    bool on = rooms[i].linked;
+    const char *lab = on ? S().linked : S().notLinkedBtn;
+    float w = 24 + textW(F_M13, lab);
+    if (w < 104) w = 104;
+    float bx = 462 - w;
+    fitText(F_R15, roomName(rooms[i]), bx - 12 - 26, fit, sizeof fit);
+    text(F_R15, 26, midBase(rcy, 15), fit, C_TEXT);
+    if (on) rrect(bx, rcy - 18, w, 36, 18, true, C_TEXT);
+    else rrect(bx, rcy - 18, w, 36, 18, false, 0, 1.5f, C_BORDER);
+    textC(F_M13, 13, bx + w / 2, rcy, lab, on ? C_BG : C_LABEL);
+    addHit(bx, rcy - 18, w, 36, A_LINK, i);
+  }
+  paneEnd(y - 6);
+}
+
+void drawPresets() {
+  subHeader(L().presets);
+  float y = paneBegin();
+  struct { const char *lab; int kind; } rows[4] = {{L().comfort, P_COMFORT}, {L().eco, P_ECO}, {L().antiFreeze, -1}, {S().away, P_AWAY}};
+  char b[16];
+  for (int i = 0; i < 4; i++, y += 66) {
+    float cy = y + 30;
+    rrect(12, y, 456, 60, 10, true, C_CARD);
+    text(F_R15, 26, midBase(cy, 15), rows[i].lab, C_TEXT);
+    if (rows[i].kind < 0) {  // Anti-freeze: fixed by the heater
+      deg(b, 7.0f);
+      textC(F_M22, 22, 370, cy, b, C_LABEL);
+      textC(F_R12, 12, 438, cy, S().fixed, C_LABEL);
+      continue;
+    }
+    deg(b, cfg.preset[rows[i].kind] / 10.0f);
+    circle(302, cy, 22, false, 0, 1.5f, C_BORDER);
+    textC(F_R26, 22, 302, cy, "−", C_TEXT);
+    textC(F_M22, 22, 370, cy, b, C_TEXT);
+    circle(438, cy, 22, false, 0, 1.5f, C_BORDER);
+    textC(F_R26, 22, 438, cy, "+", C_TEXT);
+    addHit(280, cy - 22, 44, 44, A_PRESET_MINUS, rows[i].kind);
+    addHit(416, cy - 22, 44, 44, A_PRESET_PLUS, rows[i].kind);
+  }
+  text(F_R12, 14, topBase(y, 12), S().presetHint, C_LABEL);
+  y += lineH(12) + 10;
+  float bw = 32 + textW(F_R13, S().reset);
+  outlinedPill(12, y, bw, 44, F_R13, 13, S().reset, true);
+  addHit(12, y, bw, 44, A_PRESET_RESET);
+  paneEnd(y + 44);
+}
+
+void drawAbout() {
+  subHeader(L().about);
+  float y = paneBegin();
+  char fw[40];
+  snprintf(fw, sizeof fw, "Cezanne Control · %s", FW_VERSION);
+  const char *dt[5] = {S().device, S().screenL, S().firmware, S().heaters, S().source};
+  const char *dd[5] = {"Waveshare ESP32-S3-Touch-LCD-4B", "4″ IPS · 480×480 · touch", fw, "Tuya Cloud · Central Europe",
+                       "github.com/sciobanu/CezanneControl"};
+  const float RH = 37;
+  rrect(12, y, 456, 8 + 5 * RH, 10, true, C_CARD);
+  char fit[64];
+  for (int i = 0; i < 5; i++) {
+    float top = y + 4 + i * RH, cy = top + RH / 2;
+    float lw = text(F_R13, 26, midBase(cy, 13), dt[i], C_LABEL) - 26;
+    float vw = fitText(F_R14, dd[i], 428 - lw - 16, fit, sizeof fit);
+    text(F_R14, 454 - vw, midBase(cy, 14), fit, C_TEXT);
+    if (i < 4) hline(26, 454, (int)(top + RH), C_LINE);
+  }
+  y += 8 + 5 * RH + 10;
+  const char *lab = restartRequested ? S().restarting : S().restart;
+  float bw = 32 + 24 + textW(F_R13, lab);
+  rrect(12, y, bw, 44, 22, false, 0, 1.5f, C_BORDER);
+  uint32_t c = restartRequested ? C_OFF : C_TEXT;
+  icon(I_restart16, 28, y + 14, c);
+  text(F_R13, 52, midBase(y + 22, 13), lab, c);
+  if (!restartRequested) addHit(12, y, bw, 44, A_RESTART);
+  paneEnd(y + 44);
+}
+
+void drawWifi();  // Wi-Fi sub-screen (below)
+
+// Keyboard overlay: Cancel / title / OK header, the text field, 3 key rows and a bottom row.
+const float KB_FIELD_Y = 59, KB_ROW_Y = 119, KB_KEY_H = 56, KB_ROW_STEP = 62, KB_KEY_W = 42, KB_KEY_STEP = 46;
+float kbKeyX(int row, int col) {
+  int k = 0;
+  while (k < 10 && KB_KEYS[kb.page][row][k]) k++;
+  return 12 + (10 - k) * KB_KEY_STEP / 2 + col * KB_KEY_STEP;
+}
+bool kbCanOk() { return kbFor == KB_ROOM ? !blankName(kb.buf) : strlen(kb.buf) >= 8; }
+char kbTitle[80];
+void drawKeyboard() {
+  // header
+  float cw = 28 + textW(F_R13, S().cancel);
+  outlinedPill(12, 5, cw, 40, F_R13, 13, S().cancel, true);
+  addHit(12, 5, cw, 40, A_KB_CANCEL);
+  float ow = 36 + textW(F_M14, S().ok);
+  bool ok = kbCanOk();
+  rrect(468 - ow, 5, ow, 40, 20, true, ok ? C_TEXT : C_CARD);
+  textC(F_M14, 14, 468 - ow / 2, 25, S().ok, ok ? C_BG : C_OFF);
+  if (ok) addHit(468 - ow, 5, ow, 40, A_KB_OK);
+  char fit[96];
+  float tw = fitText(F_M15, kbTitle, 468 - ow - 12 - (12 + cw + 12), fit, sizeof fit);
+  text(F_M15, 12 + cw + 12 + (468 - ow - 12 - (12 + cw + 12) - tw) / 2, midBase(HDR_CY, 15), fit, C_TEXT);
+  hline(12, 468, 50, C_LINE);
+  // field
+  float fw = kb.password ? 456 - 52 : 456;
+  rrect(12, KB_FIELD_Y, fw, 48, 8, true, C_BG, 1.5f, C_BORDER);
+  char shown[200];
+  kb.shown(shown, sizeof shown);
+  const char *p = shown;
+  while (*p && textW(F_R17, p) > fw - 34) { p++; while (((unsigned char)*p & 0xC0) == 0x80) p++; }  // keep the end visible
+  float ex = text(F_R17, 24, midBase(KB_FIELD_Y + 24, 17), p, C_TEXT);
+  rrect(ex + 2, KB_FIELD_Y + 12, 2, 24, 1, true, C_ORANGE);  // cursor
+  if (kb.password) {
+    rrect(468 - 44, KB_FIELD_Y + 2, 44, 44, 22, kb.show, C_CARDSEL, 1.5f, C_BORDER);
+    icon(I_eye20, 468 - 32, KB_FIELD_Y + 14, kb.show ? C_TEXT : C_LABEL);
+    addHit(468 - 44, KB_FIELD_Y + 2, 44, 44, A_KB_SHOW);
+  }
+  // character keys
+  for (int r = 0; r < 3; r++)
+    for (int c = 0; c < 10; c++) {
+      const char *k = KB_KEYS[kb.page][r][c];
+      if (!k) continue;
+      float x = kbKeyX(r, c), y = KB_ROW_Y + r * KB_ROW_STEP;
+      rrect(x, y, KB_KEY_W, KB_KEY_H, 8, true, C_CARD);
+      textC(F_M20, 20, x + KB_KEY_W / 2, y + KB_KEY_H / 2, k, C_TEXT);
+      addHit(x, y, KB_KEY_W, KB_KEY_H, A_KB_KEY, r * 10 + c);
+    }
+  // bottom row: shift, 123/abc, àé/abc, space, backspace
+  float y = KB_ROW_Y + 3 * KB_ROW_STEP;
+  bool up = kb.page == KB_UPPER;
+  rrect(12, y, 64, KB_KEY_H, 8, true, up ? C_TEXT : C_CARD);
+  icon(I_shift22, 12 + 21, y + 17, up ? C_BG : C_TEXT);
+  if (up && !kb.shiftOnce) rrect(12 + 22, y + 44, 20, 2, 1, true, C_BG);  // caps lock mark
+  addHit(12, y, 64, KB_KEY_H, A_KB_SHIFT);
+  const char *pl = kb.page == KB_NUM ? "abc" : "123";
+  rrect(80, y, 64, KB_KEY_H, 8, true, C_CARD);
+  textC(F_M15, 15, 112, y + KB_KEY_H / 2, pl, C_TEXT);
+  addHit(80, y, 64, KB_KEY_H, A_KB_PAGE, kb.page == KB_NUM ? KB_LOWER : KB_NUM);
+  const char *al = kb.page == KB_ACC ? "abc" : "àé";
+  rrect(148, y, 64, KB_KEY_H, 8, true, C_CARD);
+  textC(F_M15, 15, 180, y + KB_KEY_H / 2, al, C_TEXT);
+  addHit(148, y, 64, KB_KEY_H, A_KB_PAGE, kb.page == KB_ACC ? KB_LOWER : KB_ACC);
+  rrect(216, y, 184, KB_KEY_H, 8, true, C_CARD);
+  textC(F_R14, 14, 308, y + KB_KEY_H / 2, S().space, C_LABEL);
+  addHit(216, y, 184, KB_KEY_H, A_KB_SPACE);
+  rrect(404, y, 64, KB_KEY_H, 8, true, C_CARD);
+  icon(I_bksp22, 404 + 21, y + 17, C_TEXT);
+  addHit(404, y, 64, KB_KEY_H, A_KB_BKSP);
+}
+
+void openKeyboard(KbFor f, const char *title, const char *init, int maxChars) {
+  kbFor = f;
+  copyUtf8(kbTitle, title, sizeof kbTitle);
+  kb.begin(init, maxChars, f == KB_PASS);
+  kbOpen = true;
+}
+
+void wifiPicked(int i);   // Wi-Fi sub-screen (below)
+void wifiPassword();      // keyboard OK on a password
+
+void act(int a, int arg) {
+  switch (a) {
+    case A_BACK:
+      if (screen == S_HEATER && env.test != T_RUNNING) env.test = T_IDLE;  // a stale result would outlive a recovery
+      screen = screen == SETTINGS ? MAIN : SETTINGS; pane = 0;
+      break;
+    case A_LANG: if (fr != (arg == 1)) { fr = arg == 1; langChanged = true; } break;
+    case A_OPEN: screen = (Screen)arg; pane = 0; break;
+    case A_ROOM_EDIT:
+      kbRoom = cfg.rooms[arg].id;
+      openKeyboard(KB_ROOM, S().roomNameT, roomLabel(cfg.rooms[arg].name, fr), NAME_CHARS);
+      break;
+    case A_ROOM_DEL: if (removeRoom(cfg, cfg.rooms[arg].id)) { syncRooms(); settingsChanged = true; } break;
+    case A_ROOM_ADD: {
+      char n[32];
+      snprintf(n, sizeof n, S().newRoom, cfg.n + 1);
+      if (addRoom(cfg, n)) { syncRooms(); settingsChanged = true; }
+      break;
+    }
+    case A_TEST: testRequested = true; break;
+    case A_LINK: toggleLink(cfg, rooms[arg].id); syncRooms(); settingsChanged = true; break;
+    case A_PRESET_MINUS: bumpPreset(cfg, (PresetKind)arg, -5); settingsChanged = true; break;
+    case A_PRESET_PLUS: bumpPreset(cfg, (PresetKind)arg, 5); settingsChanged = true; break;
+    case A_PRESET_RESET: {
+      Settings d;
+      settingsDefaults(d, "", "");
+      memcpy(cfg.preset, d.preset, sizeof cfg.preset);
+      settingsChanged = true;
+      break;
+    }
+    case A_RESTART: restartRequested = true; break;
+    case A_KB_KEY: { const char *k = KB_KEYS[kb.page][arg / 10][arg % 10]; if (k) kb.type(k); break; }
+    case A_KB_SHIFT: kb.shift(); break;
+    case A_KB_PAGE: kb.setPage((KbPage)arg); break;
+    case A_KB_SPACE: kb.space(); break;
+    case A_KB_BKSP: kb.backspace(); break;
+    case A_KB_SHOW: kb.show = !kb.show; break;
+    case A_KB_CANCEL: kbOpen = false; break;
+    case A_KB_OK:
+      if (kbFor == KB_ROOM) { if (renameRoom(cfg, kbRoom, kb.buf)) settingsChanged = true; }
+      else wifiPassword();
+      kbOpen = false;
+      break;
+    case A_WIFI_SCAN: scanRequested = true; break;
+    case A_WIFI_NET: wifiPicked(arg); break;
+    default: return;
+  }
+  dirty = true;
 }
 
 // ---------------- no Wi-Fi screen ----------------
@@ -572,17 +1012,90 @@ void drawNoWifi() {
 
 bool showingNoWifi() { return screen == MAIN && env.offline; }
 
+// ---------------- Wi-Fi screen ----------------
+// connectRequested: the platform joins joinSsid / joinPass (and clears joinPass once it has it).
+bool connectRequested = false;
+char joinSsid[SSID_BYTES] = "", joinPass[PASS_BYTES] = "";
+
+// The error line under the current network, or nullptr.
+const char *wifiNotice(char *b, size_t n) {
+  if (env.wifiPhase == WF_FAILED) { snprintf(b, n, S().couldnt, joinSsid); return b; }
+  if (env.scan.failed) { snprintf(b, n, "%s", S().scanFailed); return b; }
+  return nullptr;
+}
+void drawWifi() {
+  subHeader(L().wifi);
+  float y = paneBegin();
+  bool connecting = env.wifiPhase == WF_CONNECTING, busy = connecting || env.scan.scanning;
+  char fit[64], b[96];
+  // current network
+  float cy = y + 30;
+  rrect(12, y, 456, 60, 10, true, C_CARD);
+  bool online = env.wifiConnected && !connecting;
+  if (online || connecting) icon(I_wifi20, 26, cy - 10, connecting ? C_LABEL : C_GREEN);
+  else { icon(I_wifiArcs20, 26, cy - 10, C_LABEL); icon(I_slash20, 26, cy - 10, C_ORANGE); }
+  const char *lab = env.scan.scanning ? S().scanning : S().scan;
+  float bw = 28 + textW(F_R13, lab), bx = 462 - bw;
+  outlinedPill(bx, cy - 20, bw, 40, F_R13, 13, lab, !busy);
+  if (!busy) addHit(bx, cy - 20, bw, 40, A_WIFI_SCAN);
+  fitText(F_R15, connecting ? joinSsid : (env.ssid ? env.ssid : ""), bx - 58 - 12, fit, sizeof fit);
+  text(F_R15, 58, topBase(cy - 19, 15), fit, C_TEXT);
+  text(F_R12, 58, topBase(cy + 3, 12), connecting ? S().connecting : online ? S().connected : S().notConnected, C_LABEL);
+  y += 66;
+  if (wifiNotice(b, sizeof b)) {
+    fitText(F_R13, b, 452, fit, sizeof fit);
+    text(F_R13, 14, topBase(y, 13), fit, C_ORANGE);
+    y += lineH(13) + 10;
+  }
+  // scanned networks (hidden while a scan runs)
+  for (int i = 0; !env.scan.scanning && i < env.scan.n; i++, y += 54) {
+    const Net &n = env.scan.nets[i];
+    bool cur = env.wifiConnected && env.ssid && !strcmp(n.ssid, env.ssid);  // offline: the saved network can be re-joined
+    float ry = y + 24;
+    rrect(12, y, 456, 48, 10, true, C_CARD);
+    icon(I_wifiArcs18, 26, ry - 9, C_LABEL);
+    const char *note = cur ? S().current : n.secure ? S().secured : S().open;
+    float nw = textW(F_R12, note);
+    text(F_R12, 454 - nw, midBase(ry, 12), note, C_LABEL);
+    fitText(F_R15, n.ssid, 454 - nw - 12 - 56, fit, sizeof fit);
+    text(F_R15, 56, midBase(ry, 15), fit, cur ? C_LABEL : C_TEXT);
+    if (!cur && !busy) addHit(12, y, 456, 48, A_WIFI_NET, i);
+  }
+  paneEnd(y);
+}
+void wifiPicked(int i) {
+  if (i < 0 || i >= env.scan.n) return;
+  const Net &n = env.scan.nets[i];
+  copyUtf8(joinSsid, n.ssid, sizeof joinSsid);
+  if (!n.secure) { joinPass[0] = 0; connectRequested = true; return; }
+  char t[80];
+  snprintf(t, sizeof t, S().password, n.ssid);
+  openKeyboard(KB_PASS, t, "", PASS_BYTES - 1);
+}
+void wifiPassword() {
+  copyUtf8(joinPass, kb.buf, sizeof joinPass);
+  memset(kb.buf, 0, sizeof kb.buf);  // the password is not kept on screen
+  connectRequested = true;
+}
+
 void draw(uint16_t *buffer) {
   fb = buffer;
+  nhits = 0;
   clear(C_BG);
-  if (screen == SETTINGS) drawSettings();
+  if (kbOpen) drawKeyboard();
+  else if (screen == SETTINGS) drawSettingsList();
+  else if (screen == S_ROOMS) drawRooms();
+  else if (screen == S_HEATER) drawHeater();
+  else if (screen == S_PRESETS) drawPresets();
+  else if (screen == S_WIFI) drawWifi();
+  else if (screen == S_ABOUT) drawAbout();
   else if (env.offline) drawNoWifi();
   else drawMain();
   dirty = false;
 }
 
 // ---------------- touch ----------------
-enum Drag { D_NONE, D_LIST, D_DIAL, D_MINUS, D_PLUS, D_OTHER };
+enum Drag { D_NONE, D_LIST, D_DIAL, D_MINUS, D_PLUS, D_OTHER, D_TAP };
 Drag drag = D_NONE;
 int downX, downY;
 float scrollStart;
@@ -623,16 +1136,10 @@ void pressMain(int x, int y) {
   }
 }
 
-void pressSettings(int x, int y) {
-  drag = D_OTHER;
-  if (rBack.in(x, y, 4)) { screen = MAIN; dirty = true; return; }
-  for (int k = 0; k < 2; k++)
-    if (rLang[k].in(x, y, 3) && fr != (k == 1)) { fr = k == 1; langChanged = true; dirty = true; }
-}
-
 void pressNoWifi(int x, int y) {
   drag = D_OTHER;
-  if (rLogo.in(x, y) || rWifiSet.in(x, y, 3)) { screen = SETTINGS; dirty = true; return; }
+  if (rLogo.in(x, y)) { screen = SETTINGS; dirty = true; return; }
+  if (rWifiSet.in(x, y, 3)) { screen = S_WIFI; pane = 0; dirty = true; return; }
   if (rRetry.in(x, y, 3) && (int32_t)(retryUntil - env.now) <= 0) {
     retryUntil = env.now + 3000; retryRequested = true; dirty = true;
   }
@@ -644,11 +1151,19 @@ void touch(bool down, int x, int y, uint32_t now) {
   if (down && !was) {
     lastTouch = now;
     downX = x; downY = y; downAt = lastRep = now;
-    if (screen == SETTINGS) pressSettings(x, y);
+    if (kbOpen || screen != MAIN) { drag = D_TAP; scrollStart = pane; moved = false; }
     else if (env.offline) pressNoWifi(x, y);
     else pressMain(x, y);
   } else if (down) {
-    if (drag == D_LIST) {
+    if (drag == D_TAP && !kbOpen && screen != SETTINGS) {  // sub-screens scroll by dragging
+      int dy = y - downY;
+      if (dy > 8 || dy < -8) moved = true;
+      if (moved) {
+        float s = scrollStart - dy;
+        s = s < 0 ? 0 : s > paneMax ? paneMax : s;
+        if (s != pane) { pane = s; dirty = true; }
+      }
+    } else if (drag == D_LIST) {
       int dy = y - downY;
       if (dy > 5 || dy < -5) moved = true;
       if (moved) {
@@ -661,10 +1176,13 @@ void touch(bool down, int x, int y, uint32_t now) {
       lastRep = now; repeated = true; step(drag == D_MINUS ? -0.5f : 0.5f);
     }
   } else if (was) {
-    if (drag == D_LIST && !moved) {
+    if (drag == D_TAP && !moved) {
+      int arg = 0, a = hitAt(downX, downY, arg);
+      if (a != A_NONE) act(a, arg);
+    } else if (drag == D_LIST && !moved) {
       int i = (int)((downY - BODY_TOP + listScroll) / (CARD_H + CARD_GAP));
       float within = downY - BODY_TOP + listScroll - i * (CARD_H + CARD_GAP);
-      if (i >= 0 && i < NROOMS && within < CARD_H && i != sel) { sel = i; dirty = true; }
+      if (i >= 0 && i < nrooms && within < CARD_H && i != sel) { sel = i; settingsChanged = true; dirty = true; }  // selId is saved
     } else if ((drag == D_MINUS || drag == D_PLUS) && !repeated) step(drag == D_MINUS ? -0.5f : 0.5f);
     drag = D_NONE;
   }

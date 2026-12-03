@@ -8,6 +8,10 @@ static void record(const Cmd &c) { sent.push_back(c); }
 
 static void reset(bool on, HMode mode, float target, bool online = true) {
   sent.clear();
+  settingsDefaults(ui::cfg, "Home", "pw123456");
+  ui::nrooms = 0; ui::sel = 0;
+  ui::syncRooms();
+  ui::pollRequested = false;
   ui::onCommand = record;
   ui::cmdIssued = 0;
   ui::away = false; ui::awayChanged = false;
@@ -23,17 +27,39 @@ static HeaterState snap(bool on, HMode mode, float target, uint32_t cmdDone) {
 static bool isCmd(size_t k, const char *code, const char *str) {
   return k < sent.size() && !strcmp(sent[k].code, code) && sent[k].kind == Cmd::Str && !strcmp(sent[k].s, str);
 }
+static bool isTemp(size_t k, int v) {
+  return k < sent.size() && !strcmp(sent[k].code, "temp_set") && sent[k].kind == Cmd::Int && sent[k].i == v;
+}
 static bool isCmd(size_t k, const char *code, bool b) {
   return k < sent.size() && !strcmp(sent[k].code, code) && sent[k].kind == Cmd::Bool && sent[k].b == b;
 }
 
+static uint16_t fbuf[480 * 480];
+static void drawNow() { ui::draw(fbuf); }
+static void tap(float x, float y) {
+  static uint32_t t = 100000;
+  t += 1000;
+  ui::touch(true, (int)x, (int)y, t);
+  ui::touch(false, (int)x, (int)y, t + 50);
+}
+// Draws the current screen, then taps the centre of the area registered for (act, arg).
+static bool tapHit(int act, int arg = 0) {
+  drawNow();
+  const ui::Rect *r = ui::hitRect(act, arg);
+  if (!r) return false;
+  tap(r->x + r->w / 2, r->y + r->h / 2);
+  return true;
+}
+static bool hasHit(int act, int arg = 0) { drawNow(); return ui::hitRect(act, arg) != nullptr; }
+
 TEST(ui_preset_eco_when_off) {
   reset(false, HMode::Comfort, 21);
   ui::preset(HMode::Eco);
-  CHECK(sent.size() == 2);
+  CHECK(sent.size() == 3);
   CHECK(isCmd(0, "switch", true)); CHECK(sent[0].id == 1);
   CHECK(isCmd(1, "mode", "economics")); CHECK(sent[1].id == 2);
-  CHECK(ui::rooms[0].on); CHECK(ui::rooms[0].mode == HMode::Eco);
+  CHECK(isTemp(2, 180)); CHECK(sent.size() > 2 && sent[2].id == 3);
+  CHECK(ui::rooms[0].on); CHECK(ui::rooms[0].mode == HMode::Eco); CHECK(ui::rooms[0].target == 18.0f);
 }
 TEST(ui_dial_clamps_eco) {
   reset(true, HMode::Eco, 20);
@@ -51,18 +77,21 @@ TEST(ui_programme_dial_inert) {
 }
 TEST(ui_stale_snapshot_ignored) {
   reset(true, HMode::Eco, 17.5f);
-  ui::preset(HMode::Comfort);  // cmdIssued = 1
-  CHECK(ui::cmdIssued == 1);
+  ui::preset(HMode::Comfort);  // mode (1), then temp_set (2)
+  CHECK(ui::cmdIssued == 2);
   ui::applyHeater(snap(true, HMode::Eco, 17.5f, 0));
   CHECK(ui::rooms[0].mode == HMode::Comfort);
-  ui::applyHeater(snap(true, HMode::Comfort, 21, 1));
+  ui::applyHeater(snap(true, HMode::Comfort, 19, 1));  // only the mode done yet: still stale
+  CHECK(ui::rooms[0].target == 21.0f);
+  ui::applyHeater(snap(true, HMode::Comfort, 21, 2));
   CHECK(ui::rooms[0].target == 21.0f);
 }
-TEST(ui_away_roundtrip) {
+TEST(ui_away_from_comfort) {
   reset(true, HMode::Comfort, 21);
   ui::toggleAway();
   CHECK(ui::away); CHECK(ui::awayChanged);
-  CHECK(sent.size() == 1); CHECK(isCmd(0, "mode", "economics"));
+  CHECK(sent.size() == 2); CHECK(isCmd(0, "mode", "economics")); CHECK(isTemp(1, 160));
+  CHECK(ui::awayT == 0);
   sent.clear();
   ui::toggleAway();
   CHECK(!ui::away);
@@ -71,7 +100,7 @@ TEST(ui_away_roundtrip) {
 TEST(ui_away_from_off) {
   reset(false, HMode::Comfort, 21);
   ui::toggleAway();
-  CHECK(sent.size() == 2); CHECK(isCmd(0, "switch", true)); CHECK(isCmd(1, "mode", "economics"));
+  CHECK(sent.size() == 3); CHECK(isCmd(0, "switch", true)); CHECK(isCmd(1, "mode", "economics")); CHECK(isTemp(2, 160));
   sent.clear();
   ui::toggleAway();
   CHECK(sent.size() == 2); CHECK(isCmd(0, "mode", "comfor")); CHECK(isCmd(1, "switch", false));
@@ -85,7 +114,7 @@ TEST(ui_away_cancelled_by_external_change) {
   sent.clear();
   ui::toggleAway();  // starts a new Away, no restore
   CHECK(ui::away);
-  CHECK(sent.size() == 1); CHECK(isCmd(0, "mode", "economics"));
+  CHECK(sent.size() == 2); CHECK(isCmd(0, "mode", "economics")); CHECK(isTemp(1, 160));
 }
 TEST(ui_manual_change_cancels_away) {
   reset(true, HMode::Comfort, 21);
@@ -115,7 +144,7 @@ TEST(ui_power_and_all_off) {
   CHECK(sent.size() == 1); CHECK(isCmd(0, "switch", false));
 }
 TEST(ui_listmax_single_room) {
-  CHECK(ui::NROOMS == 1);
+  CHECK(ui::nrooms == 1);
   CHECK(ui::listMax() == 0);
 }
 TEST(ui_state_text) {
@@ -140,15 +169,39 @@ TEST(ui_away_restores_programme) {  // review #6
   ui::toggleAway();
   CHECK(sent.size() == 1); CHECK(isCmd(0, "mode", "p2"));
 }
-TEST(ui_preset_then_plus_inert) {  // review #7: target unknown until the heater reports the new mode's target
+TEST(ui_preset_then_plus_uses_preset) {  // the preset sets the target, so ± works at once
   reset(true, HMode::Comfort, 21);
   ui::preset(HMode::Eco);
   sent.clear();
   ui::step(+0.5f);
-  CHECK(sent.empty());
-  ui::applyHeater(snap(true, HMode::Eco, 17.5f, ui::cmdIssued));
-  ui::step(+0.5f);
-  CHECK(sent.size() == 1); CHECK(sent[0].i == 180);
+  CHECK(sent.size() == 1); CHECK(isTemp(0, 185));
+}
+TEST(ui_preset_comfort_sends_mode_then_temp) {
+  reset(false, HMode::Eco, 18);
+  ui::cfg.preset[P_COMFORT] = 215;
+  ui::preset(HMode::Comfort);
+  CHECK(sent.size() == 3);
+  CHECK(isCmd(0, "switch", true)); CHECK(isCmd(1, "mode", "comfor")); CHECK(isTemp(2, 215));
+  CHECK(ui::rooms[0].target == 21.5f); CHECK(ui::rooms[0].targetKnown);
+}
+TEST(ui_preset_antifreeze_mode_only) {
+  reset(true, HMode::Comfort, 21);
+  ui::preset(HMode::AntiFreeze);
+  CHECK(sent.size() == 1); CHECK(isCmd(0, "mode", "antifreezing"));
+}
+TEST(ui_all_comfort_sends_preset) {
+  reset(true, HMode::Eco, 18);
+  ui::allPreset(HMode::Comfort);
+  CHECK(sent.size() == 2); CHECK(isCmd(0, "mode", "comfor")); CHECK(isTemp(1, 210));
+}
+TEST(ui_away_from_eco_restores_target) {
+  reset(true, HMode::Eco, 18.5f);
+  ui::toggleAway();
+  CHECK(sent.size() == 2); CHECK(isCmd(0, "mode", "economics")); CHECK(isTemp(1, 160));
+  CHECK(ui::awayT == 18.5f);
+  sent.clear();
+  ui::toggleAway();
+  CHECK(sent.size() == 1); CHECK(isTemp(0, 185));
 }
 TEST(ui_hold_while_dragging_dial) {  // review #3
   reset(true, HMode::Comfort, 21);
@@ -176,10 +229,210 @@ TEST(ui_dial_shows_off) {  // dial centre: OFF instead of the target when the he
   CHECK_EQ_STR(ui::dialText(ui::rooms[0], b, sizeof b), "21.0°");
   CHECK_EQ_STR(ui::dialState(ui::rooms[0]), "OFFLINE");
 }
+TEST(ui_rooms_follow_settings) {
+  reset(true, HMode::Comfort, 21);
+  addRoom(ui::cfg, "Kitchen");
+  ui::syncRooms();
+  CHECK(ui::nrooms == 2);
+  CHECK_EQ_STR(ui::roomName(ui::rooms[1]), "Kitchen");
+  CHECK(ui::rooms[0].valid);  // the linked room keeps its heater state
+  ui::fr = true; CHECK_EQ_STR(ui::roomName(ui::rooms[0]), "Salon"); CHECK_EQ_STR(ui::roomName(ui::rooms[1]), "Cuisine"); ui::fr = false;
+  CHECK(!ui::pollRequested);  // link unchanged
+}
+TEST(ui_unlinked_room_inert) {
+  reset(true, HMode::Comfort, 21);
+  addRoom(ui::cfg, "Kitchen"); ui::syncRooms();
+  ui::sel = 1;
+  char b[16];
+  CHECK_EQ_STR(ui::stateOf(ui::rooms[1]), "NOT LINKED");
+  CHECK_EQ_STR(ui::dialText(ui::rooms[1], b, sizeof b), "--");
+  ui::togglePower(); ui::step(0.5f); ui::preset(HMode::Eco);
+  CHECK(sent.empty());
+  ui::allOff();  // only the linked room is commanded
+  CHECK(sent.size() == 1); CHECK(isCmd(0, "switch", false));
+}
+TEST(ui_heater_goes_to_linked_room) {
+  reset(true, HMode::Comfort, 21);
+  addRoom(ui::cfg, "Kitchen");
+  toggleLink(ui::cfg, ui::cfg.rooms[1].id);
+  ui::syncRooms();
+  CHECK(ui::pollRequested);
+  CHECK(ui::linkedIndex() == 1);
+  CHECK(!ui::rooms[0].valid); CHECK(!ui::rooms[1].valid);  // new link waits for the next poll
+  ui::applyHeater(snap(true, HMode::Eco, 17.5f, ui::cmdIssued));
+  CHECK(ui::rooms[1].valid); CHECK(ui::rooms[1].mode == HMode::Eco);
+  CHECK(!ui::rooms[0].valid);
+}
+TEST(ui_remove_linked_room_while_away) {
+  reset(true, HMode::Comfort, 21);
+  addRoom(ui::cfg, "Kitchen"); ui::syncRooms();
+  ui::toggleAway();
+  sent.clear();
+  ui::sel = 0;
+  removeRoom(ui::cfg, ui::cfg.rooms[0].id);
+  ui::syncRooms();
+  CHECK(ui::nrooms == 1); CHECK(ui::sel == 0);
+  CHECK(ui::linkedIndex() == -1);
+  CHECK(!ui::away); CHECK(ui::awayChanged);
+  CHECK(sent.empty());
+  ui::applyHeater(snap(true, HMode::Comfort, 21, ui::cmdIssued));  // no linked room: ignored
+  CHECK(!ui::rooms[0].valid);
+}
+TEST(ui_selection_kept_by_id) {
+  reset(true, HMode::Comfort, 21);
+  addRoom(ui::cfg, "A"); addRoom(ui::cfg, "B"); ui::syncRooms();
+  ui::sel = 2;  // B
+  removeRoom(ui::cfg, ui::cfg.rooms[1].id);  // remove A
+  ui::syncRooms();
+  CHECK(ui::sel == 1); CHECK_EQ_STR(ui::roomName(ui::rooms[ui::sel]), "B");
+}
+TEST(ui_settings_navigation) {
+  reset(true, HMode::Comfort, 21);
+  ui::screen = ui::SETTINGS;
+  CHECK(tapHit(ui::A_OPEN, ui::S_ROOMS)); CHECK(ui::screen == ui::S_ROOMS);
+  CHECK(tapHit(ui::A_BACK)); CHECK(ui::screen == ui::SETTINGS);
+  CHECK(tapHit(ui::A_OPEN, ui::S_ABOUT)); CHECK(ui::screen == ui::S_ABOUT);
+  CHECK(tapHit(ui::A_BACK)); CHECK(tapHit(ui::A_BACK)); CHECK(ui::screen == ui::MAIN);
+}
+TEST(ui_rename_room_via_keyboard) {
+  reset(true, HMode::Comfort, 21);
+  ui::screen = ui::S_ROOMS; ui::settingsChanged = false;
+  CHECK(tapHit(ui::A_ROOM_EDIT, 0));
+  CHECK(ui::kbOpen); CHECK_EQ_STR(ui::kb.buf, "Living room");
+  for (int i = 0; i < 4; i++) CHECK(tapHit(ui::A_KB_BKSP));
+  CHECK(tapHit(ui::A_KB_KEY, 0));  // first key of the first row: q
+  CHECK_EQ_STR(ui::kb.buf, "Living q");
+  CHECK(tapHit(ui::A_KB_OK));
+  CHECK(!ui::kbOpen); CHECK(ui::screen == ui::S_ROOMS);
+  CHECK_EQ_STR(ui::cfg.rooms[0].name, "Living q"); CHECK(ui::settingsChanged);
+  CHECK_EQ_STR(ui::roomName(ui::rooms[0]), "Living q");
+  CHECK(tapHit(ui::A_ROOM_EDIT, 0)); CHECK(tapHit(ui::A_KB_BKSP)); CHECK(tapHit(ui::A_KB_CANCEL));
+  CHECK(!ui::kbOpen); CHECK_EQ_STR(ui::cfg.rooms[0].name, "Living q");
+}
+TEST(ui_rooms_add_remove) {
+  reset(true, HMode::Comfort, 21);
+  ui::screen = ui::S_ROOMS;
+  CHECK(!hasHit(ui::A_ROOM_DEL, 0));  // the last room can't be removed
+  CHECK(tapHit(ui::A_ROOM_ADD));
+  CHECK(ui::nrooms == 2); CHECK_EQ_STR(ui::cfg.rooms[1].name, "Room 2");
+  CHECK(tapHit(ui::A_ROOM_DEL, 1));
+  CHECK(ui::nrooms == 1);
+}
+TEST(ui_presets_screen_bump) {
+  reset(true, HMode::Comfort, 21);
+  ui::screen = ui::S_PRESETS; ui::settingsChanged = false;
+  CHECK(tapHit(ui::A_PRESET_PLUS, P_COMFORT));
+  CHECK(ui::cfg.preset[P_COMFORT] == 215); CHECK(ui::settingsChanged);
+  CHECK(sent.empty());
+  CHECK(tapHit(ui::A_PRESET_MINUS, P_AWAY)); CHECK(ui::cfg.preset[P_AWAY] == 155);
+  CHECK(tapHit(ui::A_PRESET_RESET)); CHECK(ui::cfg.preset[P_COMFORT] == 210); CHECK(ui::cfg.preset[P_AWAY] == 160);
+}
+TEST(ui_fit_text_ellipsis) {
+  char out[64];
+  ui::fitText(F_R13, "A very long room name indeed", 100, out, sizeof out);
+  CHECK(ui::textW(F_R13, out) <= 100);
+  std::string o = out;
+  CHECK(o.size() >= 3 && o.substr(o.size() - 3) == "…");
+  ui::fitText(F_R13, "Salon", 100, out, sizeof out);
+  CHECK_EQ_STR(out, "Salon");
+}
+TEST(ui_test_button_disabled_without_keys) {
+  reset(true, HMode::Comfort, 21);
+  ui::screen = ui::S_HEATER; ui::testRequested = false;
+  ui::cloudStatus = CS_NONE;
+  CHECK(!hasHit(ui::A_TEST));
+  ui::cloudStatus = CS_OK;
+  CHECK(tapHit(ui::A_TEST)); CHECK(ui::testRequested);
+}
+TEST(ui_link_from_heater_screen) {
+  reset(true, HMode::Comfort, 21);
+  addRoom(ui::cfg, "Kitchen"); ui::syncRooms(); ui::pollRequested = false;
+  ui::screen = ui::S_HEATER; ui::settingsChanged = false;
+  CHECK(tapHit(ui::A_LINK, 1));
+  CHECK(ui::cfg.link == ui::cfg.rooms[1].id); CHECK(ui::linkedIndex() == 1);
+  CHECK(ui::pollRequested); CHECK(ui::settingsChanged);
+}
+TEST(ui_nowifi_opens_wifi_screen) {
+  reset(true, HMode::Comfort, 21);
+  ui::screen = ui::MAIN; ui::env.offline = true;
+  drawNow();
+  tap(ui::rWifiSet.x + ui::rWifiSet.w / 2, ui::rWifiSet.y + ui::rWifiSet.h / 2);
+  CHECK(ui::screen == ui::S_WIFI);
+  ui::env.offline = false; ui::screen = ui::MAIN;
+}
+TEST(ui_wifi_screen_flow) {
+  reset(true, HMode::Comfort, 21);
+  ui::screen = ui::S_WIFI; ui::env.ssid = "Home"; ui::env.wifiConnected = true; ui::scanRequested = false; ui::connectRequested = false;
+  CHECK(tapHit(ui::A_WIFI_SCAN)); CHECK(ui::scanRequested);
+  ui::env.scan.n = 3;
+  copyUtf8(ui::env.scan.nets[0].ssid, "Home", SSID_BYTES); ui::env.scan.nets[0].secure = true;
+  copyUtf8(ui::env.scan.nets[1].ssid, "Neighbour", SSID_BYTES); ui::env.scan.nets[1].secure = true;
+  copyUtf8(ui::env.scan.nets[2].ssid, "Cafe", SSID_BYTES); ui::env.scan.nets[2].secure = false;
+  CHECK(!hasHit(ui::A_WIFI_NET, 0));  // the current network
+  CHECK(tapHit(ui::A_WIFI_NET, 1));
+  CHECK(ui::kbOpen); CHECK(ui::kbFor == ui::KB_PASS); CHECK(ui::kb.password);
+  ui::kb.begin("pw123456", 63, true);
+  CHECK(tapHit(ui::A_KB_OK));
+  CHECK(!ui::kbOpen); CHECK(ui::connectRequested);
+  CHECK_EQ_STR(ui::joinSsid, "Neighbour"); CHECK_EQ_STR(ui::joinPass, "pw123456");
+  ui::connectRequested = false;
+  CHECK(tapHit(ui::A_WIFI_NET, 2));  // open network: connects at once
+  CHECK(!ui::kbOpen); CHECK(ui::connectRequested); CHECK_EQ_STR(ui::joinPass, "");
+  ui::env.wifiPhase = WF_CONNECTING;
+  CHECK(!hasHit(ui::A_WIFI_NET, 1)); CHECK(!hasHit(ui::A_WIFI_SCAN));  // busy
+  ui::env.wifiPhase = WF_IDLE; ui::env.scan.n = 0; ui::screen = ui::MAIN;
+}
+TEST(ui_select_room_marks_settings) {
+  reset(true, HMode::Comfort, 21);
+  addRoom(ui::cfg, "Kitchen"); ui::syncRooms(); ui::settingsChanged = false;
+  ui::screen = ui::MAIN; ui::listScroll = 0; drawNow();
+  tap(ui::LIST_X + 40, ui::BODY_TOP + ui::CARD_H + ui::CARD_GAP + 20);  // second card
+  CHECK(ui::sel == 1); CHECK(ui::settingsChanged);
+}
+TEST(ui_utf8_invalid_stops_at_nul) {
+  const char *bad[] = {"Caf\xE9", "ab\xE2\x82", "\xF0\x9F", "\xC3"};
+  for (const char *s : bad) {
+    const char *p = s; int n = 0;
+    while (*p && n < 20) { ui::utf8(p); n++; }
+    CHECK(p == s + strlen(s));
+  }
+  const char *ok = "é€"; ui::utf8(ok); CHECK(*ok != 0);
+}
+TEST(ui_wifi_offline_saved_network_pickable) {
+  reset(true, HMode::Comfort, 21);
+  ui::screen = ui::S_WIFI; ui::env.ssid = "Home"; ui::env.wifiConnected = false; ui::env.wifiPhase = WF_IDLE;
+  ui::env.scan.n = 1; copyUtf8(ui::env.scan.nets[0].ssid, "Home", SSID_BYTES); ui::env.scan.nets[0].secure = true;
+  CHECK(hasHit(ui::A_WIFI_NET, 0));
+  CHECK(tapHit(ui::A_WIFI_NET, 0)); CHECK(ui::kbOpen);
+  ui::kbOpen = false; ui::env.scan.n = 0; ui::env.wifiConnected = true; ui::screen = ui::MAIN;
+}
+TEST(ui_wifi_scan_failed_notice) {
+  reset(true, HMode::Comfort, 21);
+  char b[96];
+  CHECK(ui::wifiNotice(b, sizeof b) == nullptr);
+  ui::env.scan.failed = true;
+  const char *r = ui::wifiNotice(b, sizeof b); CHECK(r && !strcmp(r, "Scan failed"));
+  ui::env.scan.failed = false; ui::env.wifiPhase = WF_FAILED; copyUtf8(ui::joinSsid, "N", SSID_BYTES);
+  r = ui::wifiNotice(b, sizeof b); CHECK(r && !strcmp(r, "Couldn't connect to N"));
+  ui::env.wifiPhase = WF_IDLE;
+}
+TEST(ui_test_result_cleared_on_leave) {
+  reset(true, HMode::Comfort, 21);
+  ui::screen = ui::S_HEATER; ui::env.test = ui::T_FAIL;
+  CHECK(tapHit(ui::A_BACK)); CHECK(ui::env.test == ui::T_IDLE);
+  ui::screen = ui::S_HEATER; ui::env.test = ui::T_RUNNING;
+  CHECK(tapHit(ui::A_BACK)); CHECK(ui::env.test == ui::T_RUNNING);  // a running test keeps going
+  ui::env.test = ui::T_IDLE; ui::screen = ui::MAIN;
+}
 int main() {
   RUN(ui_preset_eco_when_off); RUN(ui_dial_clamps_eco); RUN(ui_programme_dial_inert); RUN(ui_stale_snapshot_ignored);
-  RUN(ui_away_roundtrip); RUN(ui_away_from_off); RUN(ui_away_cancelled_by_external_change); RUN(ui_manual_change_cancels_away);
+  RUN(ui_away_from_comfort); RUN(ui_away_from_off); RUN(ui_away_cancelled_by_external_change); RUN(ui_manual_change_cancels_away);
   RUN(ui_offline_ignores_touch); RUN(ui_power_and_all_off); RUN(ui_listmax_single_room); RUN(ui_state_text);
-  RUN(ui_away_restores_programme); RUN(ui_preset_then_plus_inert); RUN(ui_hold_while_dragging_dial); RUN(ui_settings_connecting); RUN(ui_dial_shows_off);
+  RUN(ui_away_restores_programme); RUN(ui_preset_then_plus_uses_preset); RUN(ui_preset_comfort_sends_mode_then_temp); RUN(ui_preset_antifreeze_mode_only);
+  RUN(ui_all_comfort_sends_preset); RUN(ui_away_from_eco_restores_target); RUN(ui_hold_while_dragging_dial); RUN(ui_settings_connecting); RUN(ui_dial_shows_off);
+  RUN(ui_rooms_follow_settings); RUN(ui_unlinked_room_inert); RUN(ui_heater_goes_to_linked_room); RUN(ui_remove_linked_room_while_away);
+  RUN(ui_selection_kept_by_id);
+  RUN(ui_settings_navigation); RUN(ui_rename_room_via_keyboard); RUN(ui_rooms_add_remove); RUN(ui_presets_screen_bump);
+  RUN(ui_fit_text_ellipsis); RUN(ui_test_button_disabled_without_keys); RUN(ui_link_from_heater_screen); RUN(ui_nowifi_opens_wifi_screen); RUN(ui_wifi_screen_flow); RUN(ui_select_room_marks_settings); RUN(ui_utf8_invalid_stops_at_nul); RUN(ui_wifi_offline_saved_network_pickable); RUN(ui_wifi_scan_failed_notice); RUN(ui_test_result_cleared_on_leave);
   return REPORT("test_ui");
 }

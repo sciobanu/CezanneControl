@@ -5,14 +5,14 @@ from PIL import Image, ImageDraw, ImageFont
 
 OUT = sys.argv[1]
 FD = '/usr/share/fonts/truetype/ubuntu/'
-EXTRA = '°·…’éèêëàâîïôûùçÉÈÊÀÂÔÇ−'
+EXTRA = '°·…’éèêëàâîïôûùçÉÈÊÀÂÔÇ−•″×'
 FULL = ''.join(chr(c) for c in range(32, 127)) + EXTRA
 DIGITS = '0123456789.,°- '
 FONTS = [  # name, file, px, charset
-    ('R11', 'Ubuntu-R.ttf', 11, FULL), ('R13', 'Ubuntu-R.ttf', 13, FULL), ('R14', 'Ubuntu-R.ttf', 14, FULL),
+    ('R11', 'Ubuntu-R.ttf', 11, FULL), ('R12', 'Ubuntu-R.ttf', 12, FULL), ('R13', 'Ubuntu-R.ttf', 13, FULL), ('R14', 'Ubuntu-R.ttf', 14, FULL),
     ('R15', 'Ubuntu-R.ttf', 15, FULL), ('R16', 'Ubuntu-R.ttf', 16, FULL), ('R17', 'Ubuntu-R.ttf', 17, FULL), ('R26', 'Ubuntu-R.ttf', 26, '+−'),
-    ('M14', 'Ubuntu-M.ttf', 14, FULL), ('M15', 'Ubuntu-M.ttf', 15, FULL), ('M20', 'Ubuntu-M.ttf', 20, FULL),
-    ('M24', 'Ubuntu-M.ttf', 24, FULL), ('M50', 'Ubuntu-M.ttf', 50, DIGITS + 'OFARÊT'),
+    ('M12', 'Ubuntu-M.ttf', 12, FULL), ('M13', 'Ubuntu-M.ttf', 13, FULL), ('M14', 'Ubuntu-M.ttf', 14, FULL), ('M15', 'Ubuntu-M.ttf', 15, FULL), ('M20', 'Ubuntu-M.ttf', 20, FULL),
+    ('M22', 'Ubuntu-M.ttf', 22, FULL), ('M24', 'Ubuntu-M.ttf', 24, FULL), ('M50', 'Ubuntu-M.ttf', 50, DIGITS + 'OFARÊT'),
     ('B16', 'Ubuntu-B.ttf', 16, FULL), ('B22', 'Ubuntu-B.ttf', 22, DIGITS),
 ]
 
@@ -144,6 +144,12 @@ SUN = [('circle', (12, 12, 4), 0), ('stroke', 'M12 2v2M12 20v2M2 12h2M20 12h2M5 
 INFO = [('circle', (12, 12, 9), 0), ('stroke', 'M12 11v6', 0), ('dot', (12, 7.5, 0.8), 0)]
 GLOBE = [('circle', (12, 12, 9), 0), ('stroke', 'M3 12h18', 0), ('stroke', 'M12 3a14 14 0 0 1 0 18', 0), ('stroke', 'M12 3a14 14 0 0 0 0 18', 0)]
 
+CHEV = [('stroke', 'M9 5l7 7-7 7', 0)]
+TRASH = [('stroke', d, 0) for d in ('M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13')]
+PLUS = [('stroke', 'M12 5v14M5 12h14', 0)]
+BKSP = [('stroke', 'M9 5h11v14H9l-6-7z', 0), ('stroke', 'M12 9l6 6M18 9l-6 6', 0)]
+SHIFT = [('stroke', 'M12 4l8 8h-4v7H8v-7H4z', 0)]
+EYE = [('stroke', 'M2 12c3-5 6.5-7 10-7c3.5 0 7 2 10 7c-3 5-6.5 7-10 7c-3.5 0-7-2-10-7z', 0), ('circle', (12, 12, 3), 0)]
 def sw(items, w):
     return [(k, d, w) for k, d, _ in items]
 
@@ -159,6 +165,9 @@ ICONS = [  # name, size, viewbox, items
     ('setRooms20', 20, 24, sw(HOME2, 2)), ('setFlame20', 20, 24, sw(FLAME, 2)), ('setSliders20', 20, 24, sw(SLIDERS, 2)),
     ('setWifi20', 20, 24, sw(WIFI, 2)), ('setSun20', 20, 24, sw(SUN, 2)), ('setInfo20', 20, 24, sw(INFO, 2) + [('dot', (12, 7.5, 0.8), 0)]),
     ('setGlobe20', 20, 24, sw(GLOBE, 2)),
+    ('chev16', 16, 24, sw(CHEV, 2)), ('trash18', 18, 24, sw(TRASH, 2)), ('plus16', 16, 24, sw(PLUS, 2.2)),
+    ('bksp22', 22, 24, sw(BKSP, 2)), ('shift22', 22, 24, sw(SHIFT, 2)), ('eye20', 20, 24, sw(EYE, 2)),
+    ('rooms18', 18, 24, sw(HOME2, 2)), ('wifiArcs18', 18, 24, sw(WIFI, 2)), ('restart16', 16, 24, sw(RETRY, 2)),
     ('logoArc26', 26, 32, [('stroke', 'M24.49 7.51A12 12 0 1 0 24.49 24.49', 3.4)]),
 ]
 for name, size, vb, items in ICONS:

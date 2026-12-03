@@ -19,6 +19,7 @@
 const char *TIME_ZONE = "CET-1CEST,M3.5.0,M10.5.0/3";  // Europe/Paris
 const uint32_t OFFLINE_AFTER_MS = 8000;  // grace period before the No Wi-Fi screen
 const uint32_t AUTO_RETRY_MS = 30000;    // "Retrying automatically every 30 s."
+const uint32_t TEST_TIMEOUT_MS = 20000;  // Heater connection Test: no poll result (no Wi-Fi / time) = failed
 
 Arduino_XCA9554SWSPI *expander;
 Arduino_ESP32RGBPanel *rgbpanel;
@@ -44,9 +45,112 @@ void createDisplay() {  // must run in setup(): global `new` crashes at boot on 
   cv = new Arduino_Canvas(ui::W, ui::H, gfx, 0, 0);
 }
 
-void wifiStart() {
+WifiFlow wifiFlow;  // joining a network picked on the Wi-Fi screen
+bool wifiDropped = false;  // the old association has gone since the join started
+
+void wifiJoin(const char *ssid, const char *pass) {
   WiFi.disconnect();
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  WiFi.begin(ssid, pass);
+}
+void wifiStart() { wifiJoin(ui::cfg.ssid, ui::cfg.pass); }
+
+// ---------------- settings in NVS ("cezanne") ----------------
+const char *const PRESET_KEYS[3] = {"pCom", "pEco", "pAway"};
+
+void loadSettings() {
+  settingsDefaults(ui::cfg, WIFI_SSID, WIFI_PASSWORD);
+  decodeRooms(ui::cfg, prefs.getString("rooms", "").c_str());  // absent or malformed: the default room
+  if (prefs.isKey("link")) ui::cfg.link = prefs.getUChar("link", 1);
+  settingsSanitize(ui::cfg);
+  for (int k = 0; k < 3; k++) {
+    ui::cfg.preset[k] = prefs.getShort(PRESET_KEYS[k], ui::cfg.preset[k]);
+    bumpPreset(ui::cfg, (PresetKind)k, 0);  // clamp
+  }
+  if (prefs.isKey("wSsid")) {  // a network joined from the Wi-Fi screen; else wifi_secrets.h
+    copyUtf8(ui::cfg.ssid, prefs.getString("wSsid", "").c_str(), SSID_BYTES);
+    copyUtf8(ui::cfg.pass, prefs.getString("wPass", "").c_str(), PASS_BYTES);
+  }
+  ui::awayT = prefs.getFloat("awT", 0);
+  ui::syncRooms();
+  uint8_t selId = prefs.getUChar("selId", 0);
+  for (int i = 0; i < ui::nrooms; i++) if (ui::rooms[i].id == selId) ui::sel = i;
+  ui::pollRequested = false;
+  ui::settingsChanged = false;
+}
+
+void saveSettings() {
+  prefs.putString("rooms", encodeRooms(ui::cfg).c_str());
+  prefs.putUChar("link", ui::cfg.link);
+  for (int k = 0; k < 3; k++) prefs.putShort(PRESET_KEYS[k], ui::cfg.preset[k]);
+  prefs.putUChar("selId", ui::rooms[ui::sel].id);
+}
+
+void saveWifi() {
+  prefs.putString("wSsid", ui::cfg.ssid);
+  prefs.putString("wPass", ui::cfg.pass);
+}
+
+void saveAway() {
+  prefs.putBool("away", ui::away); prefs.putBool("awOn", ui::awayOn); prefs.putString("awDp", ui::awayDp);
+  prefs.putFloat("awT", ui::awayT);
+}
+
+// Wi-Fi screen: async scan, then joining the picked network (back to the previous one on failure).
+void wifiScreen(uint32_t now) {
+  if (ui::scanRequested) {
+    ui::scanRequested = false;
+    if (WiFi.status() != WL_CONNECTED) WiFi.disconnect();  // a station still reconnecting rejects scans
+    ui::env.scan.n = 0;
+    ui::env.scan.failed = WiFi.scanNetworks(true) == WIFI_SCAN_FAILED;
+    ui::env.scan.scanning = !ui::env.scan.failed;
+    if (ui::env.scan.failed) Serial.println("Wi-Fi scan failed to start");
+    if (ui::env.wifiPhase == WF_FAILED) ui::env.wifiPhase = WF_IDLE;
+    ui::dirty = true;
+  }
+  if (ui::env.scan.scanning) {
+    int n = WiFi.scanComplete();
+    if (n != WIFI_SCAN_RUNNING) {
+      static Net found[32];
+      int m = 0;
+      for (int i = 0; i < n && m < 32; i++, m++) {
+        copyUtf8(found[m].ssid, WiFi.SSID(i).c_str(), SSID_BYTES);
+        found[m].rssi = (int8_t)WiFi.RSSI(i);
+        found[m].secure = WiFi.encryptionType(i) != WIFI_AUTH_OPEN;
+      }
+      WiFi.scanDelete();
+      ui::env.scan.n = pickNetworks(found, m, ui::env.scan.nets, 6);
+      ui::env.scan.scanning = false;
+      ui::env.scan.failed = n == WIFI_SCAN_FAILED;
+      Serial.printf("Wi-Fi scan: %d networks\n", ui::env.scan.n);
+      ui::dirty = true;
+    }
+  }
+  if (ui::connectRequested) {
+    ui::connectRequested = false;
+    wifiFlow.startConnect(ui::joinSsid, ui::joinPass, now);
+    wifiDropped = false;
+    memset(ui::joinPass, 0, sizeof ui::joinPass);
+    ui::env.wifiPhase = WF_CONNECTING;
+    wifiJoin(wifiFlow.trySsid, wifiFlow.tryPass);
+    Serial.printf("Wi-Fi joining %s\n", wifiFlow.trySsid);
+    ui::dirty = true;
+  }
+  // Success only after the old association dropped: re-joining the same SSID with a new password must
+  // not count the old connection.
+  bool up = WiFi.status() == WL_CONNECTED;
+  if (!up) wifiDropped = true;
+  bool onTry = wifiDropped && up && WiFi.SSID() == wifiFlow.trySsid;
+  int r = wifiFlow.step(onTry, now);
+  if (r > 0) {
+    copyUtf8(ui::cfg.ssid, wifiFlow.trySsid, SSID_BYTES);
+    copyUtf8(ui::cfg.pass, wifiFlow.tryPass, PASS_BYTES);
+    saveWifi();
+    Serial.printf("Wi-Fi joined %s (saved)\n", ui::cfg.ssid);
+  } else if (r < 0) {
+    Serial.printf("Wi-Fi could not join %s: back to %s\n", wifiFlow.trySsid, ui::cfg.ssid);
+    wifiStart();
+  }
+  if (r) { wifiFlow.forget(); ui::env.wifiPhase = wifiFlow.phase; ui::dirty = true; }
 }
 
 void setup() {
@@ -76,13 +180,14 @@ void setup() {
   ui::away = prefs.getBool("away", false);
   ui::awayOn = prefs.getBool("awOn", false);
   strncpy(ui::awayDp, prefs.getString("awDp", "").c_str(), sizeof ui::awayDp - 1);
+  loadSettings();
 
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  WiFi.begin(ui::cfg.ssid, ui::cfg.pass);
   configTzTime(TIME_ZONE, "pool.ntp.org", "time.google.com");
 
-  ui::env.ssid = WIFI_SSID;
+  ui::env.ssid = ui::cfg.ssid;
   ui::onCommand = cloudSubmit;
   cloudBegin(CLOUD_READ_ONLY);
   Serial.println("Cezanne Control ready");
@@ -100,6 +205,7 @@ void loop() {
   bool offline = !connected && now - lastOnline > OFFLINE_AFTER_MS;
   if (offline != lastOffline) { lastOffline = offline; ui::dirty = true; Serial.println(offline ? "Wi-Fi offline" : "Wi-Fi online"); }
   if (ui::retryRequested) { ui::retryRequested = false; lastAutoRetry = now; wifiStart(); Serial.println("Wi-Fi retry (button)"); }
+  if (wifiFlow.phase == WF_CONNECTING) lastAutoRetry = now;  // a join attempt owns the radio
   if (offline && now - lastAutoRetry > AUTO_RETRY_MS) { lastAutoRetry = now; wifiStart(); Serial.println("Wi-Fi retry (auto)"); }
   bool retrying = (int32_t)(ui::retryUntil - now) > 0;
   if (lastRetrying && !retrying) { ui::retryAttempts++; ui::dirty = true; }
@@ -111,6 +217,7 @@ void loop() {
   localtime_r(&t, &ui::env.t);
   if (ui::env.t.tm_min != lastMinute) { lastMinute = ui::env.t.tm_min; ui::dirty = true; }
   ui::env.offline = offline;
+  if (connected != ui::env.wifiConnected) { ui::env.wifiConnected = connected; ui::dirty = true; }
   ui::env.now = now;
 
   // touch
@@ -121,10 +228,21 @@ void loop() {
   ui::touch(down, lx, ly, now);
 
   if (ui::langChanged) { ui::langChanged = false; prefs.putString("lang", ui::fr ? "fr" : "en"); }
-  if (ui::awayChanged) {
-    ui::awayChanged = false;
-    prefs.putBool("away", ui::away); prefs.putBool("awOn", ui::awayOn); prefs.putString("awDp", ui::awayDp);
+  if (ui::awayChanged) { ui::awayChanged = false; saveAway(); }
+  if (ui::settingsChanged) { ui::settingsChanged = false; saveSettings(); }
+  wifiScreen(now);
+
+  // Heater connection: Test button and polls after the link moved
+  static uint32_t testSince = 0;
+  if (ui::testRequested) {
+    ui::testRequested = false; testSince = now; ui::env.test = ui::T_RUNNING; ui::dirty = true;
+    cloudPollNow();
   }
+  if (ui::env.test == ui::T_RUNNING) {
+    int r = cloudTestResult(testSince);
+    if (r || now - testSince > TEST_TIMEOUT_MS) { ui::env.test = r > 0 ? ui::T_OK : ui::T_FAIL; ui::dirty = true; }
+  }
+  if (ui::pollRequested) { ui::pollRequested = false; cloudPollNow(); }
 
   // heater link
   HeaterState hs;
@@ -136,6 +254,13 @@ void loop() {
   if (ui::dirty) {
     ui::draw(cv->getFramebuffer());
     cv->flush();
+  }
+  if (ui::restartRequested) {  // "Restarting…" is on screen now
+    if (ui::settingsChanged) saveSettings();
+    if (ui::awayChanged) saveAway();
+    prefs.end();
+    delay(100);
+    ESP.restart();
   }
   delay(10);
 }

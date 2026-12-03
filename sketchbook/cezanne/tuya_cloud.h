@@ -24,6 +24,10 @@ volatile uint32_t touchAt = 0;
 volatile bool hold = false;  // finger on the dial / ±
 volatile CloudStatus status = CS_NONE;  // CS_STARTING once configured
 volatile uint32_t calls = 0;
+volatile bool pollNow = false;       // Settings: Test button / link moved
+volatile uint32_t lastPollAt = 0;    // millis() of the last finished poll (token fetch included)
+volatile int8_t lastPollOk = 0;      // its outcome: 1 ok, -1 failed
+void notePoll(bool ok) { lastPollOk = ok ? 1 : -1; lastPollAt = millis() | 1; }  // | 1: never 0
 bool readOnly = true;
 std::string token;
 uint32_t tokenUntil = 0;  // millis()
@@ -150,6 +154,7 @@ void taskFn(void *) {
     timeLate = false;
     if (token.empty() || (int32_t)(millis() - tokenUntil) >= 0) {
       if (!fetchToken()) {
+        notePoll(false);
         status = CS_ERROR;
         if (++fails >= OFFLINE_AFTER_FAILS) markOffline(last, done);
         vTaskDelay(pdMS_TO_TICKS(failBackoff(fails)));
@@ -158,6 +163,7 @@ void taskFn(void *) {
     }
     uint32_t t = touchAt;
     if (t != seenTouch) { seenTouch = t; pollAt = wakePoll(pollAt, millis()); }
+    if (pollNow) { pollNow = false; pollAt = millis(); }
     Cmd c;
     xSemaphoreTake(mtx, portMAX_DELAY);
     queue.setHold(hold);
@@ -172,7 +178,9 @@ void taskFn(void *) {
     }
     if ((int32_t)(millis() - pollAt) < 0) continue;
     HeaterState s;
-    if (poll(done, s)) {
+    bool ok = poll(done, s);
+    notePoll(ok);
+    if (ok) {
       fails = 0; status = CS_OK; last = s; publish(s);
       pollAt = millis() + pollInterval(millis(), touchAt);
     } else {
@@ -211,3 +219,10 @@ bool cloudTake(HeaterState &out) {
 void cloudTouch(uint32_t lastTouch, bool holdTemp) { cloud::touchAt = lastTouch; cloud::hold = holdTemp; }
 CloudStatus cloudState() { return cloud::status; }
 uint32_t cloudCalls() { return cloud::calls; }
+void cloudPollNow() { cloud::pollNow = true; }
+// Outcome of the first poll that finished after `since` (millis): 0 none yet, 1 ok, -1 failed.
+int cloudTestResult(uint32_t since) {
+  uint32_t at = cloud::lastPollAt;
+  if (!at || (int32_t)(at - since) < 0) return 0;
+  return cloud::lastPollOk;
+}
