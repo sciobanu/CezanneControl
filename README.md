@@ -19,6 +19,8 @@ Waveshare ESP32-S3-Touch-LCD-4B (480×480 IPS, capacitive touch).
   optimistic UI updates and a debounced command queue
 - Command feedback on the board's speaker: a short tick when a command is sent, a double chime when the
   heater replies; meanwhile the requested temperature shows in grey with a spinner and UPDATING…
+- Weather page from Open-Meteo (no account or key): current conditions, European air quality,
+  next hours and next days, for a place found by name in Settings
 - Offline handling: Wi-Fi loss screen with auto-retry; unreachable heater shown as OFFLINE
 - Room temperature shown only when a sensor is configured (Tuya heaters don't report one)
 
@@ -32,7 +34,28 @@ All settings are stored in the ESP32's NVS, so they survive a restart or power l
   by the heater. Choosing a preset sends the mode, then the preset temperature; Away uses Eco.
 - **Wi-Fi**: scan, pick a network, type its password; if it can't connect within 15 s the panel goes
   back to the previous network. `wifi_secrets.h` is only the first-boot default.
+- **Weather**: search a place by name and pick it from up to 5 results; choose °C or °F (see below).
 - **About**: device, firmware version and a Restart button. The language toggle is on the Settings list.
+
+## Weather
+Weather data comes from [Open-Meteo](https://open-meteo.com/): free for non-commercial use, no account
+or API key, attribution required (CC BY 4.0). Air quality is the European AQI from Copernicus CAMS,
+also served by Open-Meteo.
+- **Choosing the place**: Settings › Weather › Change, type the name of a city or town (at least
+  2 letters; accents are optional, abbreviations such as "St" are not found) and tap OK. The panel
+  shows up to 5 matches with their region and country. The one you tap is stored in NVS with its
+  name, region, country, latitude and longitude, so the forecast survives a restart.
+- **Opening the page**: tap the top bar of the main screen anywhere between the logo and the Wi-Fi
+  symbol (weather symbol, temperature, date). Tap the "Weather" title to go back.
+- **What it shows**: the current conditions (symbol, temperature, feels like, humidity, wind), the
+  air quality index with a ring coloured from green (Good) to red (Extremely poor), the next 6 hours
+  (temperature, chance of rain) and the next 4 days (min / max, chance of rain).
+- **Updates**: fetched at once when a place is chosen, then every 30 minutes; after a failure the
+  panel retries after 3 minutes and keeps showing the last forecast with its update time.
+  That is about 100 calls a day, far below Open-Meteo's limit of 10,000.
+- **Units**: °C or °F for the weather only; heater temperatures stay in °C.
+- `tools/weather/probe_openmeteo.py "<place>" [fr]` shows what the three Open-Meteo services return
+  for a place (fields, coordinates, response sizes).
 
 ## How it's built
 - `ui.h`: hardware-independent UI (480×480 RGB565 framebuffer), also builds on the PC for screenshots
@@ -40,6 +63,8 @@ All settings are stored in the ESP32's NVS, so they survive a restart or power l
 - `heater.h`: Tuya data-point mapping, device parsing, command queue, poll schedule
 - `tuya_sign.h`: self-contained SHA-256 / HMAC-SHA256 request signing
 - `tuya_cloud.h`: board-only cloud task (TLS with the core's CA bundle)
+- `weather.h`, `ui_weather.h`, `weather_net.h`: Open-Meteo answers (places, forecast, air quality),
+  the Weather and Settings › Weather screens, and the board-only weather task
 - `chime.h` / `sound.h`: feedback sounds synthesized at 16 kHz and streamed to the ES8311 codec
   (`es8311.c/.h`: Espressif's driver, Apache-2.0, as shipped in Waveshare's examples)
 - Host tests with g++ (`tools/run_tests.sh`); a PC tool for test requests (`tuya/tuya_cli.py`)
