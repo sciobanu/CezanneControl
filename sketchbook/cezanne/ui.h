@@ -887,7 +887,7 @@ void accountList(const Found *f, int n) {  // n < 0: the cloud could not be reac
   else { nfound = n > MAX_DEVS ? MAX_DEVS : n; for (int i = 0; i < nfound; i++) found[i] = f[i]; addState = AD_DONE; }
   dirty = true;
 }
-const char *FW_VERSION = "1.4";
+const char *FW_VERSION = "1.5";
 float pane = 0, paneMax = 0;  // scroll of the current settings sub-screen
 
 
