@@ -142,10 +142,10 @@ const ULang UEN = {"Tuya account", "Not set", "Enter the keys of your Tuya cloud
   "FIRMWARE UPDATES", "Check for updates", "Asking GitHub for the latest version…", "Cezanne Control %s is the latest version",
   "Version %s installed", "Not checked yet", "Last checked: %s", "Couldn't reach GitHub", "Version %s is available", "%s available", "Install",
   "Rooms, heaters, presets, Wi-Fi and the Tuya account are kept.", "Downloading %s", "Checking the file…",
-  "Do not power off or unplug the panel", "The heaters keep their settings. Panel polling pauses until the restart.",
+  "Do not power off or unplug the panel", "The heaters keep their settings. While it installs, the screen may be unstable for up to 10 seconds.",
   "Nothing is written until the file matches its checksum.", "Installing Cezanne Control %s…",
   "If the new version does not start and reconnect, the panel goes back to the previous one by itself.",
-  "Installing %s", "Writing it to the panel's memory. The screen may flicker for a few seconds.",
+  "Installing %s", "The screen may flicker or shake for up to 10 seconds. This is normal: do not touch or unplug the panel.",
   "Version %s could not be installed", "The connection dropped at %d %%.", "The file did not match its checksum.",
   "The panel could not write the update.", "Nothing was changed: the panel still runs %s.", "Close",
   "Version %s did not start correctly",
@@ -164,10 +164,10 @@ const ULang UFR = {"Compte Tuya", "Non configuré", "Saisissez les clés de votr
   "%s disponible", "Installer",
   "Pièces, chauffages, préréglages, Wi-Fi et compte Tuya sont conservés.", "Téléchargement de %s", "Vérification du fichier…",
   "N’éteignez pas et ne débranchez pas le panneau",
-  "Les chauffages gardent leurs réglages. Le panneau ne les interroge plus jusqu’au redémarrage.",
+  "Les chauffages gardent leurs réglages. Pendant l’installation, l’écran peut être instable jusqu’à 10 secondes.",
   "Rien n’est écrit tant que le fichier ne correspond pas à sa somme de contrôle.", "Installation de Cezanne Control %s…",
   "Si la nouvelle version ne démarre pas et ne se reconnecte pas, le panneau revient seul à la précédente.",
-  "Installation de %s", "Écriture dans la mémoire du panneau. L’écran peut scintiller quelques secondes.",
+  "Installation de %s", "L’écran peut scintiller ou trembler jusqu’à 10 secondes. C’est normal : ne touchez pas et ne débranchez pas le panneau.",
   "La version %s n’a pas pu être installée", "La connexion a été coupée à %d %%.", "Le fichier ne correspondait pas à sa somme de contrôle.",
   "Le panneau n’a pas pu écrire la mise à jour.", "Rien n’a changé : le panneau utilise toujours %s.", "Fermer",
   "La version %s n’a pas démarré correctement",
@@ -887,7 +887,7 @@ void accountList(const Found *f, int n) {  // n < 0: the cloud could not be reac
   else { nfound = n > MAX_DEVS ? MAX_DEVS : n; for (int i = 0; i < nfound; i++) found[i] = f[i]; addState = AD_DONE; }
   dirty = true;
 }
-const char *FW_VERSION = "1.5";
+const char *FW_VERSION = "1.6";
 float pane = 0, paneMax = 0;  // scroll of the current settings sub-screen
 
 

@@ -57,7 +57,7 @@ down, Tuya cloud unreachable, heater in no room) show in orange.
 - **About**: device, firmware version and a Restart button, plus **Firmware updates**: the panel looks for
   a newer GitHub Release 2 min after it is online and then once a day (or on **Check now**), shows its
   version, size, date and notes, and **Install** downloads it into memory with a progress bar (Cancel
-  possible), checks its sha256, and only then writes it to the spare program slot (Installing: a few seconds,
+  possible), checks its sha256, and only then writes it to the spare program slot (Installing: up to 10 seconds,
   the screen may flicker because flash writes pause the memory the screen is drawn from); the panel then restarts
   (a "do not power off" page) and confirms the new version once Wi-Fi is up. If the new version cannot
   start, the panel goes back to the previous one and says so. Settings are never touched by an update.

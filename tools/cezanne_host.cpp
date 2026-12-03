@@ -166,7 +166,7 @@ int main(int argc, char **argv) {
     for (int l = 0; l < 2; l++) shot("upd_available", l);
     ui::upd.st = ui::U_DOWNLOADING; ui::upd.pct = 42; for (int l = 0; l < 2; l++) shot("upd_downloading", l);
     ui::upd.st = ui::U_VERIFYING; ui::upd.pct = 100; shot("upd_verifying", 0);
-    ui::upd.st = ui::U_INSTALLING; ui::upd.pct = 35; shot("upd_installing", 0);
+    ui::upd.st = ui::U_INSTALLING; ui::upd.pct = 35; for (int l = 0; l < 2; l++) shot("upd_installing", l);
     ui::updateFailed(ui::UF_CONNECTION, 63); for (int l = 0; l < 2; l++) shot("upd_failed", l);
     ui::upd.st = ui::U_RESTARTING; for (int l = 0; l < 2; l++) shot("upd_restart", l);
     ui::updateBoot(OB_WENT_BACK, r, 1796419000); shot("upd_wentback", 0);
