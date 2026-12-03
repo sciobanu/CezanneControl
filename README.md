@@ -7,7 +7,7 @@ Waveshare ESP32-S3-Touch-LCD-4B (480×480 IPS, capacitive touch).
 <img src="docs/weather.jpg" alt="Weather page in French: current conditions, air quality ring, next hours and next days" width="400">
 
 ## Features
-- Pixel-accurate port of a Claude design canvas: Main, Settings and No Wi-Fi screens,
+- Pixel-accurate port of a Claude design canvas: Main, Weather, Settings (Devices included) and No Wi-Fi screens,
   English / French, anti-aliased shapes and Ubuntu font glyphs rendered from a generated atlas
 - Real heater control through the Tuya Cloud OpenAPI: on/off, Comfort / Eco / Anti-freeze
   presets (the heater remembers a temperature for each mode), dial and ± target in 0.5 °C steps
@@ -15,8 +15,8 @@ Waveshare ESP32-S3-Touch-LCD-4B (480×480 IPS, capacitive touch).
 - Away mode: switches every heater in a room to Eco and restores each one's previous state; survives
   reboots; any manual change cancels it
 - Changes made in the Smart Life app or on the heater show up on the panel
-- Adaptive polling (15 s while in use, 3 min idle) to stay inside the free Tuya trial quota
-  (30,000 API calls/month)
+- Adaptive polling (15 s while in use, 3 min idle), one call for every heater, to stay inside the free
+  Tuya trial quota (30,000 API calls/month); adding heaters doesn't add calls
 - The touchscreen never blocks: HTTPS runs in a FreeRTOS task on the second core, with
   optimistic UI updates and a debounced command queue
 - Command feedback on the board's speaker: a short tick when a command is sent, a double chime when the
@@ -24,7 +24,7 @@ Waveshare ESP32-S3-Touch-LCD-4B (480×480 IPS, capacitive touch).
 - Weather page from Open-Meteo (no account or key): current conditions, European air quality,
   next hours and next days, for a place found by name in Settings
 - Offline handling: Wi-Fi loss screen with auto-retry; unreachable heater shown as OFFLINE
-- Room temperature shown only when a sensor is configured (Tuya heaters don't report one)
+- Rooms show their target temperature: the Tuya heaters don't report the room temperature (sensors are planned)
 
 ## Settings
 All settings are stored in the ESP32's NVS, so they survive a restart or power loss. The list has three
@@ -83,32 +83,33 @@ flowchart LR
 - **Arduino loop (core 1)**: reads touch, updates the UI state (`ui.h`), draws the whole frame into a
   480×480 RGB565 canvas in PSRAM and flushes it to the panel. It also runs the Wi-Fi join, NTP
   (Europe/Paris), the NVS saves and the hand-over to the two network tasks.
-- **`tuya` task (core 0)**: the only code that talks to the heater. It sends queued commands and
+- **`tuya` task (core 0)**: the only code that talks to the heaters. It sends queued commands and
   polls every added heater in one call: every 15 s while the panel is in use, every 3 min otherwise,
   and right after a command so the screen shows the heaters' real state.
 - **`wx` task (core 0)**: place search, forecast and air quality. It refreshes every 30 min, retries
   3 min after a failure and starts only once Wi-Fi is up and the clock is set.
 - **`sound` task (core 1)**: plays the queued sounds through I2S to the ES8311 codec.
 
-The tasks share data only through small mutex-guarded hand-over functions (`cloudSubmit` /
-`cloudTake`, `wxSearch` / `wxTakeSearch`, `wxSetPlace` / `wxTake`).
+The tasks share data only through small mutex-guarded hand-over functions (`cloudSetDevices`,
+`cloudSubmit` / `cloudTake`, `cloudListNow` / `cloudTakeList`, `wxSearch` / `wxTakeSearch`,
+`wxSetPlace` / `wxTake`).
 
 **Pure code and board code.** Everything that decides something is plain C++ with no Arduino
 dependency, so it builds and is tested on a PC:
 `ui.h`, `ui_weather.h`, `settings.h`, `keyboard.h`, `wifi_flow.h`, `heater.h`, `tuya_sign.h`,
 `weather.h`, `chime.h`.
 Only `cezanne.ino`, `tuya_cloud.h`, `weather_net.h`, `sound.h` and `es8311.*` touch the hardware
-or the network. `tools/cezanne_host.cpp` renders any screen to PNG on the PC from the same `ui.h`.
+or the network. `tools/cezanne_host.cpp` renders any screen to a PPM image on the PC from the same `ui.h`.
 
 **Settings in NVS** (namespace `cezanne`):
 
 | Keys | What |
 |---|---|
 | `lang` | English / French |
-| `rooms`, `link`, `selId` | rooms (`id:name` per line), the room Salon1 drives, the selected room |
+| `rooms`, `devs`, `selId` | rooms (`id:name` per line), heaters (`room\|id\|name` per line), the selected room |
 | `pCom`, `pEco`, `pAway` | preset temperatures (°C × 10) |
 | `wSsid`, `wPass` | Wi-Fi network (defaults from `wifi_secrets.h`) |
-| `away`, `awOn`, `awDp`, `awT` | away mode |
+| `away`, `awDev` | Away on/off, each heater's state to restore (`id\|on\|dp\|t10` per line) |
 | `wxName`, `wxReg`, `wxCty`, `wxLat`, `wxLon`, `wxF` | weather place, its coordinates, °C/°F |
 
 **Assets and design.** `tools/cezanne_gen.py` turns the fonts and icons into alpha masks in
@@ -119,7 +120,7 @@ to compare it with a host render.
 ## How it's built
 - `ui.h`: hardware-independent UI (480×480 RGB565 framebuffer), also builds on the PC for screenshots
 - `settings.h`, `keyboard.h`, `wifi_flow.h`: settings model and NVS formats, on-screen keyboard, Wi-Fi join logic
-- `heater.h`: Tuya data-point mapping, device parsing, command queue, poll schedule
+- `heater.h`: Tuya data-point mapping, batch poll and account heater list parsing, command queue, poll schedule
 - `tuya_sign.h`: self-contained SHA-256 / HMAC-SHA256 request signing
 - `tuya_cloud.h`: board-only cloud task (TLS with the core's CA bundle)
 - `weather.h`, `ui_weather.h`, `weather_net.h`: Open-Meteo answers (places, forecast, air quality),
@@ -138,7 +139,8 @@ Arduino-ESP32 core 4.0, Arduino_GFX, ArduinoJson 7, FreeRTOS, arduino-cli.
 2. Copy the templates and fill them in (the copies are git-ignored):
    - `sketchbook/cezanne/wifi_secrets.h.example` → `wifi_secrets.h`
    - `sketchbook/cezanne/tuya_secrets.h.example` → `tuya_secrets.h` (Access ID / Secret from the
-     project Overview, device ID from the Devices tab)
+     project Overview, and the device ID of one heater from the Devices tab: it links the panel to
+     your account and becomes the first heater; add the others on the panel in Settings › Devices)
    - `tuya/tuya_secrets.json.example` → `tuya_secrets.json` (for the PC script)
    - `arduino/arduino-cli.yaml.example` → `arduino-cli.yaml` (set your paths)
 3. Install the ESP32 core 4.0 and the libraries (GFX Library for Arduino 1.7, ArduinoJson 7;
@@ -148,9 +150,9 @@ Arduino-ESP32 core 4.0, Arduino_GFX, ArduinoJson 7, FreeRTOS, arduino-cli.
    arduino-cli compile --fqbn $FQBN --library <waveshare>/examples/arduino/libraries/SensorLib sketchbook/cezanne
    arduino-cli upload  --fqbn $FQBN -p /dev/ttyACM0 sketchbook/cezanne
    ```
-4. Optional: `tools/run_tests.sh` runs the host tests; `python3 tuya/tuya_cli.py status` reads the heater.
+4. Optional: `tools/run_tests.sh` runs the host tests; `python3 tuya/tuya_cli.py status` reads the heater named in `tuya_secrets.json`.
 
-`CLOUD_READ_ONLY` at the top of `cezanne.ino` (1 = only read the heater) is handy for a first run.
+`CLOUD_READ_ONLY` at the top of `cezanne.ino` (1 = only read the heaters) is handy for a first run.
 
 ## Notes
 - The free Tuya IoT Core trial must be extended periodically in the Tuya console, or API calls fail.
